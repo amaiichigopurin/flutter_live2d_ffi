@@ -1,11 +1,9 @@
 #import "Live2DPlatformView.h"
-
-@interface Live2DPlatformView ()
-@property (nonatomic, strong) GLKView *glView;
-@property (nonatomic, strong) EAGLContext *glContext;
-@end
-
-@implementation Live2DPlatformView
+#import "Live2DNativeView.h"
+ 
+@implementation Live2DPlatformView {
+    Live2DNativeView *live2DView;
+}
 
 - (instancetype)initWithFrame:(CGRect)frame
                viewIdentifier:(int64_t)viewId
@@ -13,36 +11,52 @@
               binaryMessenger:(NSObject<FlutterBinaryMessenger>*)messenger {
     self = [super init];
     if (self) {
-        // OpenGL ES 3.0 컨텍스트 생성
-        self.glContext = [[EAGLContext alloc] initWithAPI:kEAGLRenderingAPIOpenGLES3];
-
-        // GLKView 설정
-        self.glView = [[GLKView alloc] initWithFrame:frame context:self.glContext];
-        self.glView.enableSetNeedsDisplay = YES;
-        self.glView.drawableColorFormat = GLKViewDrawableColorFormatRGBA8888;
-        self.glView.drawableDepthFormat = GLKViewDrawableDepthFormat24;
-        
-        // OpenGL 초기화
-        [self setupGL];
+        live2DView = [[Live2DNativeView alloc] initWithFrame:frame];
+        FlutterMethodChannel* channel = [FlutterMethodChannel methodChannelWithName:@"flutter_live2d_ffi"
+                                                                    binaryMessenger:messenger];
+        [channel setMethodCallHandler:^(FlutterMethodCall* call, FlutterResult result) {
+           [self methodCallHandler:call result:result];
+        }];
     }
     return self;
 }
 
 - (UIView*)view {
-    return self.glView;
-}
+    return live2DView;
+} 
 
-- (void)setupGL {
-    [EAGLContext setCurrentContext:self.glContext];
-    glClearColor(0.0, 0.0, 0.0, 1.0); // 배경색 (검정)
-    
-    // Live2D OpenGL 초기화 (네이티브 C++ 호출 가능)
-    nativeOnSurfaceCreated();
-}
-
-// Flutter에서 iOS 네이티브 OpenGL 해제
+// Flutter에서 iOS 네이티브 함수 호출
 - (void)dealloc {
     nativeOnDestroy();
+}
+
+/// Flutter에서 네이티브 함수 호출 
+- (void)methodCallHandler:(FlutterMethodCall* )call result:(FlutterResult)result{
+    if ([@"getPlatformVersion" isEqualToString:call.method]) {
+      result([@"iOS " stringByAppendingString:[[UIDevice currentDevice] systemVersion]]);
+    }else if ([@"setModelList" isEqualToString:call.method]) {
+        
+        [live2DView setModelList:call.arguments[@"modelList"] modelToDisplay:[call.arguments[@"modelToDisplay"] intValue]];
+    }else if ([@"setModelIndex" isEqualToString:call.method]) {
+        
+        [live2DView setModelIndex:[call.arguments[@"modelIndex"] intValue]];
+    }else if ([@"startMotion" isEqualToString:call.method]){
+         
+        [live2DView startMotion:call.arguments[@"motionGroup"] no:[call.arguments[@"motionIndex"] intValue] priority:[call.arguments[@"priority"] intValue]];
+    
+    }else if ([@"startRandomMotion" isEqualToString:call.method]) {
+        
+      [live2DView startRandomMotion:call.arguments[@"motionGroup"] priority:[call.arguments[@"priority"] intValue]];
+    }else if ([@"setExpression" isEqualToString:call.method]){
+     
+        [live2DView setExpression:call.arguments[@"expressionId"]];
+    }else if ([@"setRandomExpression" isEqualToString:call.method]){
+        
+        [live2DView setRandomExpression];
+
+    }else {
+      result(FlutterMethodNotImplemented);
+    }
 }
 
 // 네이티브 OpenGL 함수 연결

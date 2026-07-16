@@ -15,104 +15,110 @@
 #include <Rendering/OpenGL/CubismOffscreenSurface_OpenGLES2.hpp>
 
 class TouchManager;
+
 class LAppSprite;
+
 class LAppSpriteShader;
+
 class LAppModel;
 
 /**
-* @brief 描画クラス
-*/
-class LAppView
-{
+ * @brief 描画クラス
+ */
+class LAppView {
 public:
-
     /**
      * @brief LAppModelのレンダリング先
      */
-    enum SelectTarget
-    {
-        SelectTarget_None,                ///< デフォルトのフレームバッファにレンダリング
-        SelectTarget_ModelFrameBuffer,    ///< LAppModelが各自持つフレームバッファにレンダリング
-        SelectTarget_ViewFrameBuffer,     ///< LAppViewの持つフレームバッファにレンダリング
+    enum SelectTarget {
+        SelectTarget_None,             ///< デフォルトのフレームバッファにレンダリング
+        SelectTarget_ModelFrameBuffer, ///< LAppModelが各自持つフレームバッファにレンダリング
+        SelectTarget_ViewFrameBuffer,  ///< LAppViewの持つフレームバッファにレンダリング
     };
 
     /**
-    * @brief コンストラクタ
-    */
+     * @brief コンストラクタ
+     */
     LAppView();
 
     /**
-    * @brief デストラクタ
-    */
+     * @brief デストラクタ
+     */
     ~LAppView();
 
     /**
-    * @brief 初期化する。
-    */
+     * @brief 初期化する。
+     */
     void Initialize();
 
     /**
-    * @brief 描画する。
-    */
+     * @brief 描画する。
+     */
     void Render();
 
     /**
-    * @brief 画像の初期化を行う。
-    */
+     * @brief 画像の初期化を行う。
+     */
     void InitializeSprite();
 
     /**
-    * @brief タッチされたときに呼ばれる。
-    *
-    * @param[in]       pointX            スクリーンX座標
-    * @param[in]       pointY            スクリーンY座標
-    */
+     * @brief タッチされたときに呼ばれる。
+     *
+     * @param[in]       pointX            スクリーンX座標
+     * @param[in]       pointY            スクリーンY座標
+     */
     void OnTouchesBegan(float pointX, float pointY) const;
 
     /**
-    * @brief タッチしているときにポインタが動いたら呼ばれる。
-    *
-    * @param[in]       pointX            スクリーンX座標
-    * @param[in]       pointY            スクリーンY座標
-    */
+     * @brief タッチしているときにポインタが動いたら呼ばれる。
+     *
+     * @param[in]       pointX            スクリーンX座標
+     * @param[in]       pointY            スクリーンY座標
+     */
     void OnTouchesMoved(float pointX, float pointY) const;
 
     /**
-    * @brief タッチが終了したら呼ばれる。
-    *
-    * @param[in]       pointX            スクリーンX座標
-    * @param[in]       pointY            スクリーンY座標
-    */
+     * @brief タッチが終了したら呼ばれる。
+     *
+     * @param[in]       pointX            スクリーンX座標
+     * @param[in]       pointY            スクリーンY座標
+     */
     void OnTouchesEnded(float pointX, float pointY);
 
+    void OnTouch(float pointX, float pointY);
+
     /**
-    * @brief X座標をView座標に変換する。
-    *
-    * @param[in]       deviceX            デバイスX座標
-    */
+     * @brief X座標をView座標に変換する。
+     *
+     * @param[in]       deviceX            デバイスX座標
+     */
     float TransformViewX(float deviceX) const;
 
     /**
-    * @brief Y座標をView座標に変換する。
-    *
-    * @param[in]       deviceY            デバイスY座標
-    */
+     * @brief Y座標をView座標に変換する。
+     *
+     * @param[in]       deviceY            デバイスY座標
+     */
     float TransformViewY(float deviceY) const;
 
     /**
-    * @brief X座標をScreen座標に変換する。
-    *
-    * @param[in]       deviceX            デバイスX座標
-    */
+     * @brief X座標をScreen座標に変換する。
+     *
+     * @param[in]       deviceX            デバイスX座標
+     */
     float TransformScreenX(float deviceX) const;
 
     /**
-    * @brief Y座標をScreen座標に変換する。
-    *
-    * @param[in]       deviceY            デバイスY座標
-    */
+     * @brief Y座標をScreen座標に変換する。
+     *
+     * @param[in]       deviceY            デバイスY座標
+     */
     float TransformScreenY(float deviceY) const;
 
+    // 뷰 Adjustment 추가
+    void SetScale(float scale);
+
+ 
     /**
      * @brief   モデル1体を描画する直前にコールされる
      */
@@ -143,19 +149,15 @@ public:
     void SetRenderTargetClearColor(float r, float g, float b);
 
 private:
-    TouchManager* _touchManager;                 ///< タッチマネージャー
-    Csm::CubismMatrix44* _deviceToScreen;    ///< デバイスからスクリーンへの行列
-    Csm::CubismViewMatrix* _viewMatrix;      ///< viewMatrix
-    LAppSprite* _back;                       ///< 背景画像
-    LAppSprite* _gear;                       ///< ギア画像
-    LAppSprite* _power;                      ///< 電源画像
-    bool _changeModel;                       ///< モデル切り替えフラグ
+    TouchManager *_touchManager;          ///< タッチマネージャー
+    Csm::CubismMatrix44 *_deviceToScreen; ///< デバイスからスクリーンへの行列
+    Csm::CubismViewMatrix *_viewMatrix;   ///< viewMatrix
 
     // レンダリング先を別ターゲットにする方式の場合に使用
-    LAppSprite* _renderSprite;                                      ///< モードによっては_renderBufferのテクスチャを描画
-    Csm::Rendering::CubismOffscreenSurface_OpenGLES2 _renderBuffer;   ///< モードによってはCubismモデル結果をこっちにレンダリング
-    SelectTarget _renderTarget;     ///< レンダリング先の選択肢
-    float _clearColor[4];           ///< レンダリングターゲットのクリアカラー
+    LAppSprite *_renderSprite;                                      ///< モードによっては_renderBufferのテクスチャを描画
+    Csm::Rendering::CubismOffscreenSurface_OpenGLES2 _renderBuffer; ///< モードによってはCubismモデル結果をこっちにレンダリング
+    SelectTarget _renderTarget;                                     ///< レンダリング先の選択肢
+    float _clearColor[4];                                           ///< レンダリングターゲットのクリアカラー
 
-    LAppSpriteShader* _spriteShader;   ///< シェーダー作成委譲クラス
+    LAppSpriteShader *_spriteShader; ///< シェーダー作成委譲クラス
 };

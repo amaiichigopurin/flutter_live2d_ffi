@@ -31,3 +31,10 @@ migrate_working_dir/
 .flutter-plugins
 .flutter-plugins-dependencies
 build/
+
+# Local native crash diagnostics and generated symbol index
+crash_log.txt
+crashlog.txt
+demangled_crash_log.txt
+demangled_crashlog.txt
+/tags

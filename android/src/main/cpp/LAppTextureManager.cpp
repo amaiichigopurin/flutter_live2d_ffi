@@ -7,28 +7,26 @@
 
 #include "LAppTextureManager.hpp"
 #include <iostream>
+
 #define STBI_NO_STDIO
 #define STBI_ONLY_PNG
 #define STB_IMAGE_IMPLEMENTATION
+
 #include "stb_image.h"
 #include "LAppPal.hpp"
 
-LAppTextureManager::LAppTextureManager()
-{
+LAppTextureManager::LAppTextureManager() {
 }
 
-LAppTextureManager::~LAppTextureManager()
-{
+LAppTextureManager::~LAppTextureManager() {
     ReleaseTextures();
 }
 
-LAppTextureManager::TextureInfo* LAppTextureManager::CreateTextureFromPngFile(std::string fileName)
-{
+LAppTextureManager::TextureInfo *
+LAppTextureManager::CreateTextureFromPngFile(std::string fileName) {
     //search loaded texture already.
-    for (Csm::csmUint32 i = 0; i < _textures.GetSize(); i++)
-    {
-        if (_textures[i]->fileName == fileName)
-        {
+    for (Csm::csmUint32 i = 0; i < _textures.GetSize(); i++) {
+        if (_textures[i]->fileName == fileName) {
             return _textures[i];
         }
     }
@@ -36,19 +34,19 @@ LAppTextureManager::TextureInfo* LAppTextureManager::CreateTextureFromPngFile(st
     GLuint textureId;
     int width, height, channels;
     unsigned int size;
-    unsigned char* png;
-    unsigned char* address;
+    unsigned char *png;
+    unsigned char *address;
 
     address = LAppPal::LoadFileAsBytes(fileName, &size);
 
     // png情報を取得する
     png = stbi_load_from_memory(
-        address,
-        static_cast<int>(size),
-        &width,
-        &height,
-        &channels,
-        STBI_rgb_alpha);
+            address,
+            static_cast<int>(size),
+            &width,
+            &height,
+            &channels,
+            STBI_rgb_alpha);
     {
 #ifdef PREMULTIPLIED_ALPHA_ENABLE
         unsigned int* fourBytes = reinterpret_cast<unsigned int*>(png);
@@ -73,9 +71,8 @@ LAppTextureManager::TextureInfo* LAppTextureManager::CreateTextureFromPngFile(st
     stbi_image_free(png);
     LAppPal::ReleaseBytes(address);
 
-    LAppTextureManager::TextureInfo* textureInfo = new LAppTextureManager::TextureInfo();
-    if (textureInfo != NULL)
-    {
+    LAppTextureManager::TextureInfo *textureInfo = new LAppTextureManager::TextureInfo();
+    if (textureInfo != NULL) {
         textureInfo->fileName = fileName;
         textureInfo->width = width;
         textureInfo->height = height;
@@ -88,10 +85,8 @@ LAppTextureManager::TextureInfo* LAppTextureManager::CreateTextureFromPngFile(st
 
 }
 
-void LAppTextureManager::ReleaseTextures()
-{
-    for (Csm::csmUint32 i = 0; i < _textures.GetSize(); i++)
-    {
+void LAppTextureManager::ReleaseTextures() {
+    for (Csm::csmUint32 i = 0; i < _textures.GetSize(); i++) {
         glDeleteTextures(1, &(_textures[i]->id));
         delete _textures[i];
     }
@@ -99,22 +94,17 @@ void LAppTextureManager::ReleaseTextures()
     _textures.Clear();
 }
 
-void LAppTextureManager::ReleaseInvalidTextures()
-{
-    for (Csm::csmUint32 i = 0; i < _textures.GetSize(); i++)
-    {
+void LAppTextureManager::ReleaseInvalidTextures() {
+    for (Csm::csmUint32 i = 0; i < _textures.GetSize(); i++) {
         delete _textures[i];
     }
 
     _textures.Clear();
 }
 
-void LAppTextureManager::ReleaseTexture(Csm::csmUint32 textureId)
-{
-    for (Csm::csmUint32 i = 0; i < _textures.GetSize(); i++)
-    {
-        if (_textures[i]->id != textureId)
-        {
+void LAppTextureManager::ReleaseTexture(Csm::csmUint32 textureId) {
+    for (Csm::csmUint32 i = 0; i < _textures.GetSize(); i++) {
+        if (_textures[i]->id != textureId) {
             continue;
         }
         glDeleteTextures(1, &(_textures[i]->id));
@@ -124,12 +114,9 @@ void LAppTextureManager::ReleaseTexture(Csm::csmUint32 textureId)
     }
 }
 
-void LAppTextureManager::ReleaseTexture(std::string fileName)
-{
-    for (Csm::csmUint32 i = 0; i < _textures.GetSize(); i++)
-    {
-        if (_textures[i]->fileName == fileName)
-        {
+void LAppTextureManager::ReleaseTexture(std::string fileName) {
+    for (Csm::csmUint32 i = 0; i < _textures.GetSize(); i++) {
+        if (_textures[i]->fileName == fileName) {
             glDeleteTextures(1, &(_textures[i]->id));
             delete _textures[i];
             _textures.Remove(i);

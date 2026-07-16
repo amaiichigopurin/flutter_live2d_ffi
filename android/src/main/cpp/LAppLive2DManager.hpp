@@ -11,90 +11,85 @@
 #include <Math/CubismMatrix44.hpp>
 #include <Type/csmVector.hpp>
 #include <Type/csmString.hpp>
+#include <string>
 
 class LAppModel;
 
 /**
-* @brief サンプルアプリケーションにおいてCubismModelを管理するクラス<br>
-*         モデル生成と破棄、タップイベントの処理、モデル切り替えを行う。
-*
-*/
-class LAppLive2DManager
-{
+ * @brief サンプルアプリケーションにおいてCubismModelを管理するクラス<br>
+ *         モデル生成と破棄、タップイベントの処理、モデル切り替えを行う。
+ *
+ */
+class LAppLive2DManager {
 
 public:
-    /**
-    * @brief   クラスのインスタンス（シングルトン）を返す。<br>
-    *           インスタンスが生成されていない場合は内部でインスタンを生成する。
-    *
-    * @return  クラスのインスタンス
-    */
-    static LAppLive2DManager* GetInstance();
 
     /**
-    * @brief   クラスのインスタンス（シングルトン）を解放する。
-    *
-    */
+     * @brief   クラスのインスタンス（シングルトン）を返す。<br>
+     *           インスタンスが生成されていない場合は内部でインスタンを生成する。
+     *
+     * @return  クラスのインスタンス
+     */
+    static LAppLive2DManager *GetInstance();
+
+    /*
+     * Flutter에서 모델을 로드하기 위해 추가한 변수
+     */
+    void SetModelList(const char *modelListStr, int modelToDisplay);
+
+    /**
+     * @brief   クラスのインスタンス（シングルトン）を解放する。
+     *
+     */
     static void ReleaseInstance();
 
     /**
-    * @brief   Resources フォルダにあるモデルフォルダ名をセットする
-    *
-    */
+     * @brief   Resources フォルダにあるモデルフォルダ名をセットする
+     *
+     */
     void SetUpModel();
 
     /**
-    * @brief   現在のシーンで保持しているモデルを返す
-    *
-    * @param[in]   no  モデルリストのインデックス値
-    * @return      モデルのインスタンスを返す。インデックス値が範囲外の場合はNULLを返す。
-    */
-    LAppModel* GetModel(Csm::csmUint32 no) const;
-
-    // 내가 Flutter에서 모델 로드하기 위해 추가한 코드
-    //void LoadModel(const std::string& modelPath, const std::string& modelJson);
-    void LoadModel(const std::string& modelPath);
-    // 추가 끝
+     * @brief   現在のシーンで保持しているモデルを返す
+     *
+     * @param[in]   no  モデルリストのインデックス値
+     * @return      モデルのインスタンスを返す。インデックス値が範囲外の場合はNULLを返す。
+     */
+    LAppModel *GetModel(Csm::csmUint32 no) const;
 
     /**
-    * @brief   現在のシーンで保持しているすべてのモデルを解放する
-    *
-    */
+     * @brief   現在のシーンで保持しているすべてのモデルを解放する
+     *
+     */
     void ReleaseAllModel();
 
     /**
-    * @brief   画面をドラッグしたときの処理
-    *
-    * @param[in]   x   画面のX座標
-    * @param[in]   y   画面のY座標
-    */
+     * @brief   画面をドラッグしたときの処理
+     *
+     * @param[in]   x   画面のX座標
+     * @param[in]   y   画面のY座標
+     */
     void OnDrag(Csm::csmFloat32 x, Csm::csmFloat32 y) const;
 
     /**
-    * @brief   画面をタップしたときの処理
-    *
-    * @param[in]   x   画面のX座標
-    * @param[in]   y   画面のY座標
-    */
+     * @brief   画面をタップしたときの処理
+     *
+     * @param[in]   x   画面のX座標
+     * @param[in]   y   画面のY座標
+     */
     void OnTap(Csm::csmFloat32 x, Csm::csmFloat32 y);
 
     /**
-    * @brief   画面を更新するときの処理
-    *          モデルの更新処理および描画処理を行う
-    */
+     * @brief   画面を更新するときの処理
+     *          モデルの更新処理および描画処理を行う
+     */
     void OnUpdate() const;
 
     /**
-    * @brief   次のシーンに切り替える<br>
-    *           サンプルアプリケーションではモデルセットの切り替えを行う。
-    */
-    void NextScene();
-
-    /**
-    * @brief   シーンを切り替える<br>
-    *           サンプルアプリケーションではモデルセットの切り替えを行う。
-    */
-    void ChangeScene(Csm::csmInt32 index);
+     * @brief   シーンを切り替える<br>
+     *           サンプルアプリケーションではモデルセットの切り替えを行う。
+     */
+    void SetModelIndex(Csm::csmInt32 index);
 
     /**
      * @brief   モデル個数を得る
@@ -105,21 +100,26 @@ public:
     /**
      * @brief   viewMatrixをセットする
      */
-    void SetViewMatrix(Live2D::Cubism::Framework::CubismMatrix44* m);
+    void SetViewMatrix(Live2D::Cubism::Framework::CubismMatrix44 *m);
+
 
 private:
     /**
-    * @brief  コンストラクタ
-    */
+     * @brief  コンストラクタ
+     */
     LAppLive2DManager();
 
     /**
-    * @brief  デストラクタ
-    */
+     * @brief  デストラクタ
+     */
     virtual ~LAppLive2DManager();
 
-    Csm::CubismMatrix44*        _viewMatrix; ///< モデル描画に用いるView行列
-    Csm::csmVector<LAppModel*>  _models; ///< モデルインスタンスのコンテナ
+    Csm::CubismMatrix44 *_viewMatrix;    ///< モデル描画に用いるView行列
+    Csm::csmVector<LAppModel *> _models; ///< モデルインスタンスのコンテナ
 
     Csm::csmVector<Csm::csmString> _modelDir; ///< モデルディレクトリ名のコンテナ
+
+    // 내가 추가한거
+    Csm::csmVector<std::string> _modelPaths;
+    // 추가 끝
 };

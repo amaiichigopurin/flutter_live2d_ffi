@@ -16,14 +16,12 @@
 * テクスチャID、Rectの管理。
 *
 */
-class LAppSprite
-{
+class LAppSprite {
 public:
     /**
     * @brief Rect 構造体。
     */
-    struct Rect
-    {
+    struct Rect {
     public:
         float left;     ///< 左辺
         float right;    ///< 右辺
@@ -59,30 +57,10 @@ public:
     void ReSize(float x, float y, float width, float height);
 
     /**
-    * @brief Getter テクスチャID
-    * @return テクスチャIDを返す
-    */
-    GLuint GetTextureId() { return _textureId; }
-
-    /**
-    * @brief 描画する
-    *
-    */
-    void Render() const;
-
-    /**
     * @brief テクスチャIDを指定して描画する
     *
     */
-    void RenderImmidiate(GLuint textureId, const GLfloat uvVertex[8]) const;
-
-    /**
-    * @brief コンストラクタ
-    *
-    * @param[in]       pointX    x座標
-    * @param[in]       pointY    y座標
-    */
-    bool IsHit(float pointX, float pointY) const;
+    void RenderImmediately(GLuint textureId, const GLfloat uvVertex[8]) const;
 
     /**
      * @brief 色設定
