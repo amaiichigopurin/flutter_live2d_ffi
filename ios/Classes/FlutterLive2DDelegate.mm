@@ -1,120 +1,196 @@
-/**
- * Copyright(c) Live2D Inc. All rights reserved.
- *
- * Use of this source code is governed by the Live2D Open Software license
- * that can be found at https://www.live2d.com/eula/live2d-open-software-license-agreement_en.html.
- */
-
-#import "AppDelegate.h"
+#import "FlutterLive2DDelegate.h"
+#import <GLKit/GLKit.h>
+#import <OpenGLES/ES2/gl.h>
 #import "ViewController.h"
 #import "LAppAllocator.h"
-#import <iostream>
-#import <OpenGLES/ES2/gl.h>
-#import <OpenGLES/ES2/glext.h>
-#import "LAppPal.h"
 #import "LAppDefine.h"
 #import "LAppLive2DManager.h"
+#import "LAppPal.h"
 #import "LAppTextureManager.h"
 
-
-@interface FlutterLive2DDelegate ()
-
-@property (nonatomic) LAppAllocator cubismAllocator; // Cubism SDK Allocator
-@property (nonatomic) Csm::CubismFramework::Option cubismOption; // Cubism SDK Option
-@property (nonatomic) bool captured; // クリックしているか
-@property (nonatomic) float mouseX; // マウスX座標
-@property (nonatomic) float mouseY; // マウスY座標
-@property (nonatomic) bool isEnd; // APPを終了しているか
-@property (nonatomic, readwrite) LAppTextureManager *textureManager; // テクスチャマネージャー
-@property (nonatomic) Csm::csmInt32 sceneIndex;  //アプリケーションをバッググラウンド実行するときに一時的にシーンインデックス値を保存する
-
+@interface FlutterLive2DDelegate () {
+    LAppAllocator _cubismAllocator;
+    Csm::CubismFramework::Option _cubismOption;
+}
+@property(nonatomic, readwrite) LAppTextureManager *textureManager;
+@property(nonatomic, copy) NSString *nativeTempDir;
+@property(nonatomic) BOOL cubismInitialized;
+@property(nonatomic) BOOL rendererStarted;
+@property(nonatomic) BOOL isEnd;
+@property(nonatomic) BOOL enableHeadTap;
+@property(nonatomic) BOOL enableBodyTap;
 @end
 
 @implementation FlutterLive2DDelegate
 
+static __weak FlutterLive2DDelegate *s_sharedInstance = nil;
+
++ (instancetype)sharedInstance { return s_sharedInstance; }
+
 - (instancetype)init {
     self = [super init];
-    if (self) { 
-        [self initializeLive2D];
+    if (self) {
+        s_sharedInstance = self;
+        [self ensureRenderer];
     }
     return self;
 }
 
-- (void)initializeLive2D {
-    _textureManager = [[LAppTextureManager alloc]init];
-
-    self.window = [[UIWindow alloc] initWithFrame:[[UIScreen mainScreen] bounds]];
-    self.viewController = [[ViewController alloc] initWithNibName:nil bundle:nil];
-    self.window.rootViewController = self.viewController;
-    [self.window makeKeyAndVisible];
-
-    [self initializeCubism];
-
-    [self.viewController initializeSprite]; 
+- (void)ensureRenderer {
+    if (!_cubismInitialized) [self initializeCubism];
+    if (!_textureManager) _textureManager = [[LAppTextureManager alloc] init];
+    if (!_viewController) {
+        _viewController = [[ViewController alloc] initWithNibName:nil bundle:nil];
+        (void)_viewController.view;
+        _viewController.view.backgroundColor = UIColor.clearColor;
+    }
+    _isEnd = NO;
 }
 
-- (void)onApplicationDidEnterBackground
-{
+- (UIView *)rendererView {
+    [self ensureRenderer];
+    return self.viewController.view;
+}
+
+- (void)attachToContainer:(UIView *)container {
+    UIView *renderer = self.rendererView;
+    [renderer removeFromSuperview];
+    renderer.frame = container.bounds;
+    renderer.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [container addSubview:renderer];
+}
+
+- (void)initializeWithNativeTempDir:(NSString *)nativeTempDir
+                              scale:(float)scale
+                            offsetX:(float)offsetX
+                            offsetY:(float)offsetY
+                      enableHeadTap:(BOOL)enableHeadTap
+                      enableBodyTap:(BOOL)enableBodyTap {
+    [self ensureRenderer];
+    _nativeTempDir = [nativeTempDir copy];
+    _enableHeadTap = enableHeadTap;
+    _enableBodyTap = enableBodyTap;
+    LAppLive2DManager *manager = [LAppLive2DManager getInstance];
+    [manager setScale:scale];
+    [manager setOffsetX:offsetX y:offsetY];
+    if (_eventHandler) _eventHandler(@"onInitCompleted", nil);
+}
+
+- (BOOL)setModelList:(NSString *)modelList
+      modelToDisplay:(NSInteger)modelToDisplay
+                error:(NSError **)error {
+    NSArray<NSString *> *rawNames = [modelList componentsSeparatedByString:@";"];
+    NSMutableArray<NSString *> *names = [NSMutableArray arrayWithCapacity:rawNames.count];
+    NSCharacterSet *whitespace = NSCharacterSet.whitespaceAndNewlineCharacterSet;
+    for (NSString *rawName in rawNames) {
+        NSString *name = [rawName stringByTrimmingCharactersInSet:whitespace];
+        if (name.length > 0) [names addObject:name];
+    }
+    return [[LAppLive2DManager getInstance] configureModelNames:names
+                                                nativeTempDir:_nativeTempDir
+                                                 initialIndex:modelToDisplay
+                                                        error:error];
+}
+
+- (BOOL)setModelIndex:(NSInteger)modelIndex error:(NSError **)error {
+    return [[LAppLive2DManager getInstance] setModelIndex:modelIndex error:error];
+}
+
+- (BOOL)startMotion:(NSString *)group index:(NSInteger)index priority:(NSInteger)priority {
+    return [[LAppLive2DManager getInstance] startMotion:group index:index priority:priority];
+}
+
+- (BOOL)startRandomMotion:(NSString *)group priority:(NSInteger)priority {
+    return [[LAppLive2DManager getInstance] startRandomMotion:group priority:priority];
+}
+
+- (BOOL)setExpression:(NSString *)expressionId {
+    return [[LAppLive2DManager getInstance] setExpression:expressionId];
+}
+
+- (void)setRandomExpression { [[LAppLive2DManager getInstance] setRandomExpression]; }
+- (void)setLipSyncVolume:(float)volume { [[LAppLive2DManager getInstance] setLipSyncVolume:volume]; }
+- (void)setScale:(float)scale { [[LAppLive2DManager getInstance] setScale:scale]; }
+- (void)setOffsetX:(float)x y:(float)y { [[LAppLive2DManager getInstance] setOffsetX:x y:y]; }
+
+- (void)setSurfaceWidth:(NSInteger)width height:(NSInteger)height {
+    if (width <= 0 || height <= 0) return;
+    [self.viewController.view setNeedsLayout];
+}
+
+- (void)touchBeganAtX:(float)x y:(float)y {
+    CGPoint point = CGPointMake([self.viewController transformViewX:x],
+                                [self.viewController transformViewY:y]);
+    [[LAppLive2DManager getInstance] onDrag:point.x floatY:point.y];
+}
+
+- (void)touchMovedAtX:(float)x y:(float)y {
+    CGPoint point = CGPointMake([self.viewController transformViewX:x],
+                                [self.viewController transformViewY:y]);
+    [[LAppLive2DManager getInstance] onDrag:point.x floatY:point.y];
+}
+
+- (void)touchEndedAtX:(float)x y:(float)y {
+    CGPoint point = CGPointMake([self.viewController transformScreenX:x],
+                                [self.viewController transformScreenY:y]);
+    [[LAppLive2DManager getInstance] onDrag:0.0f floatY:0.0f];
+    NSInteger hitArea = [[LAppLive2DManager getInstance] onTap:point.x floatY:point.y];
+    if (_eventHandler) _eventHandler(@"onTapModel", @{@"x" : @(x), @"y" : @(y)});
+    if (hitArea == 1 && _enableHeadTap && _eventHandler) _eventHandler(@"onTapHead", nil);
+    if (hitArea == 2 && _enableBodyTap && _eventHandler) _eventHandler(@"onTapBody", nil);
+}
+
+- (void)onApplicationDidEnterBackground {
     self.viewController.mOpenGLRun = false;
-
-    _textureManager = nil;
-
-    _sceneIndex = [[LAppLive2DManager getInstance] sceneIndex];
+    if (_rendererStarted && _eventHandler) _eventHandler(@"onRenderPaused", nil);
 }
 
-
-- (void)onApplicationWillEnterForeground
-{
+- (void)onApplicationWillEnterForeground {
+    [self ensureRenderer];
     self.viewController.mOpenGLRun = true;
-
-    _textureManager = [[LAppTextureManager alloc]init];
-
-    [[LAppLive2DManager getInstance] changeScene:_sceneIndex];
+    NSString *event = _rendererStarted ? @"onRenderResumed" : @"onRenderStarted";
+    _rendererStarted = YES;
+    if (_eventHandler) _eventHandler(event, nil);
 }
 
-- (void)onApplicationWillTerminate{
-    self.viewController = nil;
+- (void)onApplicationDidStop {
+    self.viewController.mOpenGLRun = false;
+    if (_eventHandler) _eventHandler(@"onRenderStopped", nil);
 }
 
-- (void)initializeCubism
-{
+- (void)onApplicationWillTerminate { [self onFinishApplication]; }
+
+- (void)initializeCubism {
+    if (_cubismInitialized) return;
     _cubismOption.LogFunction = LAppPal::PrintMessageLn;
     _cubismOption.LoggingLevel = LAppDefine::CubismLoggingLevel;
-
-    Csm::CubismFramework::StartUp(&_cubismAllocator,&_cubismOption);
-
+    if (!Csm::CubismFramework::StartUp(&_cubismAllocator, &_cubismOption)) return;
     Csm::CubismFramework::Initialize();
-
-    // 한번 불러야지 여러가지 로드 됨
-    [LAppLive2DManager getInstance];
-
-    Csm::CubismMatrix44 projection;
-
     LAppPal::UpdateTime();
+    _cubismInitialized = YES;
 }
 
-- (bool)getIsEnd
-{
-    return _isEnd;
-}
+- (bool)getIsEnd { return _isEnd; }
 
-- (void)onFinishApplication
-{
-    [self.viewController releaseView];
-
-    _textureManager = nil;
-
+- (void)onFinishApplication {
+    if (_isEnd) return;
+    GLKView *view = (GLKView *)self.viewController.view;
+    if (view.context) [EAGLContext setCurrentContext:view.context];
+    self.viewController.mOpenGLRun = false;
     [LAppLive2DManager releaseInstance];
-
-    Csm::CubismFramework::Dispose();
-
-    self.window = nil;
-
+    [_textureManager releaseTextures];
+    _textureManager = nil;
+    [self.viewController releaseView];
+    [self.viewController.view removeFromSuperview];
     self.viewController = nil;
-
-    _isEnd = true;
-
-    //exit(0);
+    if (_cubismInitialized) {
+        Csm::CubismFramework::Dispose();
+        Csm::CubismFramework::CleanUp();
+        _cubismInitialized = NO;
+    }
+    _rendererStarted = NO;
+    _isEnd = YES;
+    if (_eventHandler) _eventHandler(@"onRenderDestroyed", nil);
 }
 
 @end

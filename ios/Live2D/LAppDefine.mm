@@ -52,6 +52,8 @@ namespace LAppDefine {
     const csmInt32 PriorityNormal = 2;
     const csmInt32 PriorityForce = 3;
 
+    csmFloat32 LipSyncVolume = 0.0f;
+
     // デバッグ用ログの表示オプション
     const csmBool DebugLogEnable = true;
     const csmBool DebugTouchLogEnable = false;

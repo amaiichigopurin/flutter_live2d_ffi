@@ -1,15 +1,18 @@
 library;
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 
 import 'core/live2d_app_lifesycle_listener.dart';
 import 'core/live2d_model_controller.dart';
 import 'core/live2d_native_event_listener.dart';
 import 'core/live2d_native_view_controller.dart';
-import 'live2d.dart';
+import 'core/live2d_renderer_state.dart';
 import 'utils/live2d_asset_loader.dart';
 import 'utils/live2d_config.dart';
 import 'utils/live2d_utils.dart';
+import 'widgets/live2d_view.dart';
 
 export 'core/live2d_model.dart';
 export 'core/live2d_renderer_state.dart';
@@ -28,14 +31,19 @@ class Live2D {
 
   static final appLifecycleListener = Live2DAppLifesycleListener(_live2dBridge);
   static final modelController = Live2DNativeModelController(_live2dBridge);
-  static final nativeView = Live2DNativeViewController(_live2dBridge, _assetLoader);
+  static final nativeView =
+      Live2DNativeViewController(_live2dBridge, _assetLoader);
 
   // state
   static var isInitialized = false;
   static var isInitalizing = false;
+  static var _nativeSessionCreated = false;
+  static Future<void>? _initializationFuture;
+  static Future<void>? _disposalFuture;
 
   // observable state
-  static final rendererState = Live2DRx<Live2DRendererState>(Live2DRendererState.none);
+  static final rendererState =
+      Live2DRx<Live2DRendererState>(Live2DRendererState.none);
   static final errorMessage = Live2DRx<String>();
   static final isModelLoading = Live2DRx<bool>(false);
   static final isNativeViewCreated = Live2DRx<bool>(false);
@@ -60,45 +68,57 @@ class Live2D {
   static VoidCallback? onTapHead;
   static VoidCallback? onTapBody;
   static double deviceAspectRatio = 1.0;
-  static double? screenWidth;
+  static double surfacePixelRatio = 1.0;
   static Live2DView? currentView;
   static bool _nativeDebugLogEnabled = true;
   static bool _nativeDebugTouchLogEnabled = false;
 
   static bool isNativeViewBusy = false;
-  static int _disposeTimeout = 0;
 
-  static Future<void> init() async {
+  static Future<void> init() {
+    final disposal = _disposalFuture;
+    if (disposal != null) {
+      return disposal.then((_) => init());
+    }
     if (isInitialized) {
       _logger.warning('Live2D is already initialized');
-      return;
+      return Future.value();
     }
-    if (isInitalizing) {
-      _logger.warning('Live2D is already initializing');
-      return;
-    }
-    if (isNativeViewBusy) {
-      while (isNativeViewBusy) {
-        if (_disposeTimeout >= Live2DConfig.kDisposeTimeoutSeconds) {
-          _logger.severe('Failed to dispose Live2D view in ${Live2DConfig.kDisposeTimeoutSeconds}s');
-          isNativeViewBusy = false;
-          break;
+    final pending = _initializationFuture;
+    if (pending != null) return pending;
+
+    final operation = _initialize();
+    _initializationFuture = operation;
+    operation.then(
+      (_) {
+        if (identical(_initializationFuture, operation)) {
+          _initializationFuture = null;
         }
-        _logger.warning('Waiting for Live2D view to dispose...: $_disposeTimeout');
-        await Future.delayed(const Duration(seconds: 1));
-        _disposeTimeout++;
-      }
-    }
+      },
+      onError: (Object _, StackTrace __) {
+        if (identical(_initializationFuture, operation)) {
+          _initializationFuture = null;
+        }
+      },
+    );
+    return operation;
+  }
+
+  static Future<void> waitForPendingDisposal() async {
+    final disposal = _disposalFuture;
+    if (disposal != null) await disposal;
+  }
+
+  static Future<void> _initialize() async {
+    final disposal = _disposalFuture;
+    if (disposal != null) await disposal;
 
     isInitalizing = true;
-
     _logger.info('Initializing Live2D...');
 
-    final nativeTempDir = await _assetLoader.init();
-
-    channel.setMethodCallHandler(_listener.handleNativeCall);
-
     try {
+      final nativeTempDir = await _assetLoader.init();
+      channel.setMethodCallHandler(_listener.handleNativeCall);
       await _live2dBridge.nativeOnInit(
         '$nativeTempDir/',
         nativeView.scale,
@@ -108,17 +128,32 @@ class Live2D {
         _nativeDebugLogEnabled,
         _nativeDebugTouchLogEnabled,
       );
-    } catch (e) {
-      _logger.severe('Failed to initialize Live2D: $e');
-    } finally {
-      isInitialized = true;
-      isInitalizing = false;
-    }
-
-    try {
+      _nativeSessionCreated = true;
       await _live2dBridge.nativeOnStart();
-    } catch (e) {
-      _logger.severe('Failed to start Live2D: $e');
+      isInitialized = true;
+      isNativeViewBusy = false;
+    } catch (error) {
+      isInitialized = false;
+      if (_nativeSessionCreated) {
+        try {
+          await _live2dBridge.nativeOnStop();
+        } catch (cleanupError) {
+          _logger.warning(
+              'Failed to stop a partially initialized Live2D session: $cleanupError');
+        }
+        try {
+          await _live2dBridge.nativeOnDestroy();
+        } catch (cleanupError) {
+          _logger.warning(
+              'Failed to destroy a partially initialized Live2D session: $cleanupError');
+        } finally {
+          _nativeSessionCreated = false;
+        }
+      }
+      _logger.severe('Failed to initialize Live2D: $error');
+      rethrow;
+    } finally {
+      isInitalizing = false;
     }
   }
 
@@ -132,6 +167,14 @@ class Live2D {
     bool enableNativeDebugLog = false,
     bool enableNativeDebugTouchLog = false,
   }) {
+    // Surface creation can synchronously emit native events on both Android
+    // and iOS, so install the handler before createSurfaceTexture is invoked.
+    channel.setMethodCallHandler(_listener.handleNativeCall);
+    errorMessage.value = null;
+    isModelLoading.value = false;
+    isNativeViewCreated.value = false;
+    rendererState.value = Live2DRendererState.none;
+    textureId.value = null;
     currentView = view;
     Live2D.onTapModel = onTapModel;
     Live2D.onTapHead = onTapHead;
@@ -142,29 +185,69 @@ class Live2D {
     Live2D._nativeDebugTouchLogEnabled = enableNativeDebugTouchLog;
   }
 
-  static void onDisposeLive2DView({bool clearModels = false}) async {
-    if (currentView == null) {
-      _logger.warning('No Live2D view to dispose');
-      return;
+  static Future<void> onDisposeLive2DView({
+    bool clearModels = false,
+    Live2DView? owner,
+  }) {
+    if (owner != null && !identical(currentView, owner)) {
+      return Future.value();
     }
 
-    if (isNativeViewBusy) {
-      return;
-    }
+    currentView = null;
+    onTapModel = null;
+    onTapHead = null;
+    onTapBody = null;
 
+    final pending = _disposalFuture;
+    if (pending != null) return pending;
+
+    final operation = _dispose(clearModels: clearModels);
+    _disposalFuture = operation;
+    operation.then(
+      (_) {
+        if (identical(_disposalFuture, operation)) _disposalFuture = null;
+      },
+      onError: (Object _, StackTrace __) {
+        if (identical(_disposalFuture, operation)) _disposalFuture = null;
+      },
+    );
+    return operation;
+  }
+
+  static Future<void> _dispose({required bool clearModels}) async {
     isNativeViewBusy = true;
 
+    final initialization = _initializationFuture;
+    if (initialization != null) {
+      try {
+        await initialization;
+      } catch (_) {
+        // Initialization already restored its state; disposal still clears Dart state.
+      }
+    }
+
     if (clearModels) {
-      nativeView.modelList.clear(); // empty the model list
+      nativeView.modelList.clear();
     }
 
     rendererState.value = Live2DRendererState.none;
-    currentView = null;
-    isInitialized = false;
-
-    await _live2dBridge.nativeOnStop();
-    await _live2dBridge.nativeOnDestroy(); // This will lead eventually lead to => isDisposing = false;
-
-    // isDisposing = false; // This has to be called from the native side when the renderer is completely disposed
+    errorMessage.value = null;
+    isModelLoading.value = false;
+    isNativeViewCreated.value = false;
+    textureId.value = null;
+    try {
+      if (_nativeSessionCreated || isInitialized) {
+        try {
+          await _live2dBridge.nativeOnStop();
+        } finally {
+          await _live2dBridge.nativeOnDestroy();
+        }
+      }
+    } finally {
+      _nativeSessionCreated = false;
+      isInitialized = false;
+      isInitalizing = false;
+      isNativeViewBusy = false;
+    }
   }
 }

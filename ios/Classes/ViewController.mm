@@ -15,7 +15,7 @@
 #import <GLKit/GLKit.h>
 #import <OpenGLES/ES2/gl.h>
 #import <OpenGLES/ES2/glext.h>
-#import "AppDelegate.h"
+#import "FlutterLive2DDelegate.h"
 #import "LAppSprite.h"
 #import "TouchManager.h"
 #import "LAppDefine.h"
@@ -52,9 +52,14 @@ using namespace LAppDefine;
     _back = nil;
     _power = nil;
 
-    GLKView *view = (GLKView*)self.view;
+    if (_vertexBufferId) glDeleteBuffers(1, &_vertexBufferId);
+    if (_fragmentBufferId) glDeleteBuffers(1, &_fragmentBufferId);
+    _vertexBufferId = 0;
+    _fragmentBufferId = 0;
 
-    view = nil;
+    GLKView *view = (GLKView*)self.view;
+    if ([EAGLContext currentContext] == view.context) [EAGLContext setCurrentContext:nil];
+    view.context = nil;
 
     delete(_viewMatrix);
     _viewMatrix = nil;
@@ -82,9 +87,6 @@ using namespace LAppDefine;
     // 画面の表示の拡大縮小や移動の変換を行う行列
     _viewMatrix = new CubismViewMatrix();
 
-    [self initializeScreen];
-
-    [super viewDidLoad];
     GLKView *view = (GLKView*)self.view;
 
     // GL描画周期を60FPSに設定
@@ -110,13 +112,21 @@ using namespace LAppDefine;
 
     glGenBuffers(1, &_fragmentBufferId);
     glBindBuffer(GL_ARRAY_BUFFER,  _fragmentBufferId);
+
+    [self initializeScreen];
+}
+
+- (void)viewDidLayoutSubviews
+{
+    [super viewDidLayoutSubviews];
+    if (_viewMatrix && _deviceToScreen) [self initializeScreen];
 }
 
 - (void)initializeScreen
 {
-    CGRect screenRect = [[UIScreen mainScreen] bounds];
-    int width = screenRect.size.width;
-    int height = screenRect.size.height;
+    CGSize size = self.view.bounds.size;
+    float width = MAX(size.width, 1.0f);
+    float height = MAX(size.height, 1.0f);
 
     // 縦サイズを基準とする
     float ratio = static_cast<float>(width) / static_cast<float>(height);
@@ -207,16 +217,17 @@ using namespace LAppDefine;
 
 - (void)initializeSprite
 {
-    CGRect screenRect = [[UIScreen mainScreen] bounds];
-    int width = screenRect.size.width;
-    int height = screenRect.size.height;
+    CGSize size = self.view.bounds.size;
+    int width = MAX((int)size.width, 1);
+    int height = MAX((int)size.height, 1);
 
-    AppDelegate *delegate = (AppDelegate *)[[UIApplication sharedApplication] delegate];
-    LAppTextureManager* textureManager = [delegate getTextureManager];
+    LAppTextureManager* textureManager = [[FlutterLive2DDelegate sharedInstance] getTextureManager];
+    if (!textureManager) return;
     const string resourcesPath = ResourcesPath;
 
     string imageName = BackImageName;
     TextureInfo* backgroundTexture = [textureManager createTextureFromPngFile:resourcesPath+imageName];
+    if (!backgroundTexture) return;
     float x = width * 0.5f;
     float y = height * 0.5f;
     float fWidth = 300.0f;
@@ -227,6 +238,7 @@ using namespace LAppDefine;
 
     imageName = GearImageName;
     TextureInfo* gearTexture = [textureManager createTextureFromPngFile:resourcesPath+imageName];
+    if (!gearTexture) return;
     x = static_cast<float>(width - gearTexture->width * 0.5f);
     y = static_cast<float>(height - gearTexture->height * 0.5f);
     fWidth = static_cast<float>(gearTexture->width);
@@ -235,6 +247,7 @@ using namespace LAppDefine;
 
     imageName = PowerImageName;
     TextureInfo* powerTexture = [textureManager createTextureFromPngFile:resourcesPath+imageName];
+    if (!powerTexture) return;
     x = static_cast<float>(width - powerTexture->width * 0.5f);
     y = static_cast<float>(powerTexture->height * 0.5f);
     fWidth = static_cast<float>(powerTexture->width);
@@ -254,6 +267,7 @@ using namespace LAppDefine;
     CGPoint point = [touch locationInView:self.view];
 
     [_touchManager touchesBegan:point.x DeciveY:point.y];
+    [[FlutterLive2DDelegate sharedInstance] touchBeganAtX:point.x y:point.y];
 }
 
 - (void)touchesMoved:(NSSet *)touches withEvent:(UIEvent *)event
@@ -261,11 +275,8 @@ using namespace LAppDefine;
     UITouch *touch = [touches anyObject];
     CGPoint point = [touch locationInView:self.view];
 
-    float viewX = [self transformViewX:[_touchManager getX]];
-    float viewY = [self transformViewY:[_touchManager getY]];
-
     [_touchManager touchesMoved:point.x DeviceY:point.y];
-    [[LAppLive2DManager getInstance] onDrag:viewX floatY:viewY];
+    [[FlutterLive2DDelegate sharedInstance] touchMovedAtX:point.x y:point.y];
 }
 
 - (void)touchesEnded:(NSSet *)touches withEvent:(UIEvent *)event
@@ -274,36 +285,17 @@ using namespace LAppDefine;
     NSLog(@"%@", touch.view);
 
     CGPoint point = [touch locationInView:self.view];
-    float pointY = [self transformTapY:point.y];
 
     // タッチ終了
-    LAppLive2DManager* live2DManager = [LAppLive2DManager getInstance];
-    [live2DManager onDrag:0.0f floatY:0.0f];
+    [[FlutterLive2DDelegate sharedInstance] touchEndedAtX:point.x y:point.y];
     {
         // シングルタップ
-        float getX = [_touchManager getX];// 論理座標変換した座標を取得。
-        float getY = [_touchManager getY]; // 論理座標変換した座標を取得。
-        float x = _deviceToScreen->TransformX(getX);
-        float y = _deviceToScreen->TransformY(getY);
+        float x = _deviceToScreen->TransformX(point.x);
+        float y = _deviceToScreen->TransformY(point.y);
 
         if (DebugTouchLogEnable)
         {
             LAppPal::PrintLogLn("[APP]touchesEnded x:%.2f y:%.2f", x, y);
-        }
-        [live2DManager onTap:x floatY:y];
-
-        // 歯車にタップしたか
-        if ([_gear isHit:point.x PointY:pointY])
-        {
-            [live2DManager nextScene];
-        }
-
-        // 電源ボタンにタップしたか
-        if ([_power isHit:point.x PointY:pointY])
-        {
-            AppDelegate *delegate = (AppDelegate *) [[UIApplication sharedApplication] delegate];
-            [delegate finishApplication];
-
         }
     }
 }
@@ -332,8 +324,7 @@ using namespace LAppDefine;
 
 - (float)transformTapY:(float)deviceY
 {
-    CGRect screenRect = [[UIScreen mainScreen] bounds];
-    int height = screenRect.size.height;
+    int height = self.view.bounds.size.height;
     return deviceY * -1 + height;
 }
 
@@ -350,9 +341,11 @@ using namespace LAppDefine;
 
         if (!useTarget->IsValid())
         {// 描画ターゲット内部未作成の場合はここで作成
-            CGRect screenRect = [[UIScreen mainScreen] nativeBounds];
-            int width = screenRect.size.width;
-            int height = screenRect.size.height;
+            CGSize drawableSize = ((GLKView *)self.view).drawableWidth > 0
+                ? CGSizeMake(((GLKView *)self.view).drawableWidth, ((GLKView *)self.view).drawableHeight)
+                : self.view.bounds.size;
+            int width = drawableSize.width;
+            int height = drawableSize.height;
 
             // モデル描画キャンバス
             useTarget->CreateOffscreenSurface(height, width);

@@ -59,6 +59,7 @@
     unsigned char* address;
 
     address = LAppPal::LoadFileAsBytes(fileName, &size);
+    if (!address || size == 0) return NULL;
 
     // png情報を取得する
     png = stbi_load_from_memory(
@@ -68,6 +69,10 @@
                                 &height,
                                 &channels,
                                 STBI_rgb_alpha);
+    if (!png) {
+        LAppPal::ReleaseBytes(address);
+        return NULL;
+    }
 
     {
 #ifdef PREMULTIPLIED_ALPHA_ENABLE

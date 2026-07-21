@@ -10,13 +10,50 @@ import java.util.Map;
 public class FlutterBridgeJava {
 
     // Java => C++ -----------------------------------------------------------------
-//    public static native void nativeOnStart();
-//
-//    public static native void nativeOnPause();
-//
-//    public static native void nativeOnStop();
-//
-//    public static native void nativeOnDestroy();
+    public static native void nativeOnInit(
+            String nativeTempDir,
+            double scale,
+            double offsetX,
+            double offsetY,
+            int enableHeadTap,
+            int enableBodyTap,
+            int enableDebugLog,
+            int enableDebugTouchLog
+    );
+
+    public static native void nativeSetScale(double scale);
+
+    public static native void nativeSetOffset(double offsetX, double offsetY);
+
+    public static native void nativeOnStart();
+
+    public static native void nativeOnPause();
+
+    public static native void nativeOnStop();
+
+    public static native void nativeOnDestroy();
+
+    public static native void nativeSetModelList(String modelList, int modelToDisplay);
+
+    public static native void nativeSetModelIndex(int modelIndex);
+
+    public static native void nativeStartMotion(String motionGroup, int motionIndex, int priority);
+
+    public static native void nativeStartRandomMotion(String motionGroup, int priority);
+
+    public static native void nativeSetExpression(String expressionId);
+
+    public static native void nativeSetRandomExpression();
+
+    public static native void nativeSetLipSyncVolume(double volume);
+
+    public static native void nativeOnTouchesBegan(double pointX, double pointY);
+
+    public static native void nativeOnTouchesMoved(double pointX, double pointY);
+
+    public static native void nativeOnTouchesEnded(double pointX, double pointY);
+
+    public static native void nativeOnTouch(double pointX, double pointY);
 
     public static native void nativeOnSurfaceCreated();
 
@@ -24,25 +61,10 @@ public class FlutterBridgeJava {
 
     public static native void nativeOnDrawFrame();
 
-//    public static native void nativeOnTouchesBegan(float pointX, float pointY);
-//
-//    public static native void nativeOnTouchesMoved(float pointX, float pointY);
-//
-//    public static native void nativeOnTouchesEnded(float pointX, float pointY);
-
-    public static native void nativeOnSurfaceTextureCreated();
-
-    public static native void nativeOnSurfaceTextureDestroyed();
-
-
     // C++ => Java => Flutter  ---------------------------------------------------------------
 
     private static FlutterLive2DFFIPlugin getPlugin() {
         return FlutterLive2DFFIPlugin.getInstance();
-    }
-
-    private static Live2DTextureManager getTextureManager() {
-        return getPlugin().getTextureManager();
     }
 
     private static boolean isRendering = false;
@@ -68,20 +90,17 @@ public class FlutterBridgeJava {
                 break;
 
             case "onModelLoadStart":
-                getTextureManager().onRenderPaused();
                 isRendering = false;
                 isModelLoaded = false;
                 break;
 
             case "onModelLoadComplete":
-                getTextureManager().onRenderResumed();
                 isRendering = true;
                 isModelLoaded = true;
                 break;
 
             case "onRenderStopped":
             case "onRenderDestroyed":
-                getTextureManager().disposeTexture();
                 isRendering = false;
                 break;
 
@@ -90,15 +109,31 @@ public class FlutterBridgeJava {
         }
 
         // arg는 Map<String, Object> 형식으로 전달
-        getPlugin().invokeFlutterMethod(methodName, null);
+        final FlutterLive2DFFIPlugin plugin = getPlugin();
+        if (plugin != null) {
+            plugin.invokeFlutterMethod(methodName, null);
+        }
     }
 
     public static void sendTapDetailsToJava(float x, float y) {
-        getPlugin().invokeFlutterMethod("onTapModel", Map.of("x", x, "y", y));
+        final FlutterLive2DFFIPlugin plugin = getPlugin();
+        if (plugin != null) {
+            plugin.invokeFlutterMethod("onTapModel", Map.of("x", x, "y", y));
+        }
     }
 
     // Java => Flutter  -----------------------------------------------------------------
     public static void onSurfaceCreated(long textureId) {
-        getPlugin().invokeFlutterMethod("onSurfaceCreated", Map.of("textureId", textureId));
+        final FlutterLive2DFFIPlugin plugin = getPlugin();
+        if (plugin != null) {
+            plugin.invokeFlutterMethod("onSurfaceCreated", Map.of("textureId", textureId));
+        }
+    }
+
+    public static void onSurfaceDestroyed() {
+        final FlutterLive2DFFIPlugin plugin = getPlugin();
+        if (plugin != null) {
+            plugin.invokeFlutterMethod("onSurfaceDestroyed", null);
+        }
     }
 }

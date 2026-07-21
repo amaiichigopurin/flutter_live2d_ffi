@@ -51,6 +51,11 @@ class Live2DView extends StatefulWidget {
   /// - Top: x 0, y -1
   /// - Bottom: x 0, y 1
   final Offset offset;
+  final Function(double, double)? onTapModel;
+  final VoidCallback? onTapHead;
+  final VoidCallback? onTapBody;
+  final bool enableNativeDebugLog;
+  final bool enableNativeDebugTouchLog;
 
   const Live2DView._internal({
     super.key,
@@ -64,6 +69,11 @@ class Live2DView extends StatefulWidget {
     this.errorBuilder,
     this.scale = 1.0,
     this.offset = Offset.zero,
+    this.onTapModel,
+    this.onTapHead,
+    this.onTapBody,
+    this.enableNativeDebugLog = false,
+    this.enableNativeDebugTouchLog = false,
   });
 
   factory Live2DView({
@@ -84,16 +94,7 @@ class Live2DView extends StatefulWidget {
     bool enableNativeDebugLog = false,
     bool enableNativeDebugTouchLog = false,
   }) {
-    if (Live2D.currentView != null) {
-      if (models != Live2D.nativeView.modelList) {
-        // dispose the native view + renderer and create a new one
-        Live2D.onDisposeLive2DView();
-      } else {
-        return Live2D.currentView!;
-      }
-    }
-
-    final newView = Live2DView._internal(
+    return Live2DView._internal(
       key: key,
       models: models,
       controller: controller ?? Live2DController(),
@@ -105,20 +106,12 @@ class Live2DView extends StatefulWidget {
       errorBuilder: errorBuilder,
       scale: scale,
       offset: offset,
-    );
-
-    Live2D.onCreateLive2DView(
-      view: newView,
       onTapModel: onTapModel,
       onTapHead: onTapHead,
       onTapBody: onTapBody,
-      scale: scale,
-      offset: offset,
       enableNativeDebugLog: enableNativeDebugLog,
       enableNativeDebugTouchLog: enableNativeDebugTouchLog,
     );
-
-    return newView;
   }
 
   /// Create a Live2DView with a single Live2D model.
@@ -199,16 +192,20 @@ class Live2DView extends StatefulWidget {
 class Live2DViewState extends State<Live2DView> with WidgetsBindingObserver {
   final _logger = Live2DLogger();
   final _sizeKey = GlobalKey();
-  late final _platformHitTestBehavior = Live2DUtils.convertToPlatformViewHitTestBehavior(widget.hitTestBehavior);
+  late final _platformHitTestBehavior =
+      Live2DUtils.convertToPlatformViewHitTestBehavior(widget.hitTestBehavior);
 
   String? get _errorMessage => Live2D.errorMessage.value;
   set _errorMessage(String? value) => Live2D.errorMessage.value = value;
 
-  Live2DRendererState _state = Live2DRendererState.none;
+  Live2DRendererState _state =
+      Live2D.rendererState.value ?? Live2DRendererState.none;
   int? _textureId;
   bool _isNativeViewCreated = false;
-  bool _isModelLoading = false;
-  bool _requiresSurfaceChange = false;
+  bool _isModelLoading = Live2D.isModelLoading.value ?? false;
+  bool _ownsSession = false;
+  final List<StreamSubscription<dynamic>> _subscriptions = [];
+  Offset _lastTouchPosition = Offset.zero;
 
   @override
   void initState() {
@@ -220,89 +217,96 @@ class Live2DViewState extends State<Live2DView> with WidgetsBindingObserver {
       _errorMessage = 'No Live2D models provided.';
       return;
     }
+    if (Live2D.currentView != null && !identical(Live2D.currentView, widget)) {
+      _errorMessage = 'Only one Live2DView can be mounted at a time.';
+      return;
+    }
+
+    Live2D.onCreateLive2DView(
+      view: widget,
+      onTapModel: widget.onTapModel,
+      onTapHead: widget.onTapHead,
+      onTapBody: widget.onTapBody,
+      scale: widget.scale,
+      offset: widget.offset,
+      enableNativeDebugLog: widget.enableNativeDebugLog,
+      enableNativeDebugTouchLog: widget.enableNativeDebugTouchLog,
+    );
+    _ownsSession = true;
 
     WidgetsBinding.instance.addObserver(this);
     SchedulerBinding.instance.addPostFrameCallback((_) {
-      Live2D.screenWidth ??= MediaQuery.of(context).size.width;
-      _initLive2DView();
+      if (mounted && _ownsSession) unawaited(_initLive2DView());
     });
 
     _isNativeViewCreated = Live2D.isNativeViewCreated.value ?? false;
     _textureId = Live2D.textureId.value;
 
-    Live2D.textureId.stream.listen((textureId) {
+    _subscriptions.add(Live2D.textureId.stream.listen((textureId) {
       if (textureId != null && textureId != _textureId) {
         _textureId = textureId;
-        if (_requiresSurfaceChange) {
-          _updateNativeSurface();
-          _requiresSurfaceChange = false;
-        }
         _updateView();
       }
-    });
+    }));
 
-    Live2D.rendererState.stream.listen((state) {
+    _subscriptions.add(Live2D.rendererState.stream.listen((state) {
       if (state != null && state != _state) {
         _state = state;
         _updateView();
       }
-    });
+    }));
 
-    Live2D.isNativeViewCreated.stream.listen((created) {
+    _subscriptions.add(Live2D.isNativeViewCreated.stream.listen((created) {
       if (created != null && created != _isNativeViewCreated) {
         _isNativeViewCreated = created;
         _updateView();
       }
-    });
+    }));
 
-    Live2D.isModelLoading.stream.listen((loading) {
+    _subscriptions.add(Live2D.isModelLoading.stream.listen((loading) {
       if (loading != null && loading != _isModelLoading) {
         _isModelLoading = loading;
 
         if (_isModelLoading) {
           _updateView();
+        } else if (_errorMessage == null || _errorMessage!.isEmpty) {
+          unawaited(_onModelLoadComplete());
         } else {
-          _onModelLoadComplete();
+          _updateView();
         }
       }
-    });
+    }));
   }
 
   Future<void> _initLive2DView() async {
-    if (Live2DConfig.kDebugMode) {
+    String process = '';
+    try {
+      process = 'waitForPendingDisposal';
+      await Live2D.waitForPendingDisposal();
+      if (!mounted || !_ownsSession) return;
+      process = 'createSurfaceTexture';
       await _createNativeSurface();
+      if (!mounted || !_ownsSession) return;
+      process = 'initLive2D';
       await Live2D.init();
+      if (!mounted || !_ownsSession) return;
+      process = 'onSurfaceChanged';
       await _updateNativeSurface();
+      if (!mounted || !_ownsSession) return;
+      process = 'loadLive2DModels';
       await _loadLive2DModels();
-    } else {
-      String process = '';
-      try {
-        process = 'createSurfaceTexture';
-        await _createNativeSurface();
-        process = 'initLive2D';
-        await Live2D.init();
-        process = 'onSurfaceChanged';
-        await _updateNativeSurface();
-        process = 'loadLive2DModels';
-        await _loadLive2DModels();
-      } on PlatformException catch (e) {
-        final errorMessage = 'Failed to $process: ${e.message}';
-        _logger.severe(errorMessage);
-        _errorMessage = errorMessage;
-      }
+    } catch (error) {
+      if (!mounted || !_ownsSession) return;
+      final errorMessage = 'Failed to $process: $error';
+      _logger.severe(errorMessage);
+      _errorMessage = errorMessage;
+      _updateView();
     }
   }
 
   Future<void> _onModelLoadComplete() async {
-    _textureId = null;
-    _requiresSurfaceChange = true;
+    if (!mounted || !_ownsSession) return;
     _updateView();
-
-    // This is required to prevent renderer re-initializing while disposing the current renderer due to [_createNativeSurface].
-    // If this is set to true, the renderer will wait until this is set to false with [onRenderDestroyed] event.
-    Live2D.isNativeViewBusy = true;
-
-    await _createNativeSurface();
     widget.onLoadComplete?.call();
   }
 
@@ -314,10 +318,15 @@ class Live2DViewState extends State<Live2DView> with WidgetsBindingObserver {
     if (mounted) {
       Live2D.deviceAspectRatio = MediaQuery.of(context).size.aspectRatio;
       final dpr = MediaQuery.of(context).devicePixelRatio;
-      final width = widget.width ?? _sizeKey.currentContext?.size?.width ?? MediaQuery.of(context).size.width;
-      final height = widget.height ?? _sizeKey.currentContext?.size?.height ?? MediaQuery.of(context).size.height;
+      final width = widget.width ??
+          _sizeKey.currentContext?.size?.width ??
+          MediaQuery.of(context).size.width;
+      final height = widget.height ??
+          _sizeKey.currentContext?.size?.height ??
+          MediaQuery.of(context).size.height;
 
-      await Live2D.nativeView.setSurfaceSize(width: width, height: height, dpr: dpr);
+      await Live2D.nativeView
+          .setSurfaceSize(width: width, height: height, dpr: dpr);
     } else {
       await Live2D.nativeView.setSurfaceSizeWithSavedValues();
     }
@@ -329,6 +338,14 @@ class Live2DViewState extends State<Live2DView> with WidgetsBindingObserver {
     Live2D.appLifecycleListener.didChangeAppLifecycleState(state);
   }
 
+  @override
+  void didChangeMetrics() {
+    super.didChangeMetrics();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _ownsSession) unawaited(_updateNativeSurface());
+    });
+  }
+
   void _updateView() {
     _logger.info('Live2DView Widget Lifecycle: updateView()');
     if (mounted) setState(() {});
@@ -337,37 +354,63 @@ class Live2DViewState extends State<Live2DView> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(covariant Live2DView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!_ownsSession) return;
     //_logger.warning('Live2DView Widget Lifecycle: didUpdateWidget()');
 
     if (widget.scale != oldWidget.scale) {
-      _logger.info('Live2DView Widget Lifecycle: didUpdateWidget() => setScales()');
-      Live2D.nativeView.setScale(widget.scale);
+      _logger.info(
+          'Live2DView Widget Lifecycle: didUpdateWidget() => setScales()');
+      unawaited(Live2D.nativeView.setScale(widget.scale));
     }
 
     if (widget.offset != oldWidget.offset) {
-      _logger.info('Live2DView Widget Lifecycle: didUpdateWidget() => setOffsets()');
-      Live2D.nativeView.setOffset(widget.offset);
+      _logger.info(
+          'Live2DView Widget Lifecycle: didUpdateWidget() => setOffsets()');
+      unawaited(Live2D.nativeView.setOffset(widget.offset));
     }
+    if (widget.width != oldWidget.width || widget.height != oldWidget.height) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _ownsSession) unawaited(_updateNativeSurface());
+      });
+    }
+
+    Live2D.onTapModel = widget.onTapModel;
+    Live2D.onTapHead = widget.onTapHead;
+    Live2D.onTapBody = widget.onTapBody;
+    Live2D.currentView = widget;
   }
 
   @override
   void dispose() {
     _logger.info('Live2DView Widget Lifecycle: dispose()');
     WidgetsBinding.instance.removeObserver(this);
-    Live2D.onDisposeLive2DView(clearModels: true);
+    for (final subscription in _subscriptions) {
+      unawaited(subscription.cancel());
+    }
+    if (_ownsSession) {
+      _ownsSession = false;
+      unawaited(
+        Live2D.onDisposeLive2DView(clearModels: true, owner: widget),
+      );
+    }
     super.dispose();
   }
 
   Future<void> _loadLive2DModels() async {
     int timeout = 0;
 
-    while (!_isNativeViewCreated && timeout < Live2DConfig.kNativeViewCreationTimeoutSeconds) {
+    while (mounted &&
+        _ownsSession &&
+        !_isNativeViewCreated &&
+        timeout < Live2DConfig.kNativeViewCreationTimeoutSeconds) {
       await Future.delayed(const Duration(seconds: 1));
       timeout++;
     }
 
+    if (!mounted || !_ownsSession) return;
     if (!_isNativeViewCreated) {
       _errorMessage = 'Failed to create GLSurfaceView from Android Java.';
+      _updateView();
       return;
     }
 
@@ -375,26 +418,42 @@ class Live2DViewState extends State<Live2DView> with WidgetsBindingObserver {
     // You can start loading Live2D models.
     try {
       await Live2D.nativeView.setModels(widget.models);
-    } on PlatformException catch (e) {
-      _errorMessage = 'Failed to load model: ${e.message}';
+    } catch (error) {
+      _errorMessage = error is PlatformException
+          ? 'Failed to load model: ${error.message}'
+          : 'Failed to load model: $error';
+      _updateView();
     }
   }
 
   Widget _buildLoadingWidget() {
     return Live2DViewLayout(
-      child: widget.loadingBuilder != null ? widget.loadingBuilder!() : const Center(child: CircularProgressIndicator(color: Colors.white70)),
+      child: widget.loadingBuilder != null
+          ? widget.loadingBuilder!()
+          : const Center(
+              child: CircularProgressIndicator(color: Colors.white70)),
     );
   }
 
   Widget _buildErrorWidget(String message) {
     return Live2DViewLayout(
-      child: widget.errorBuilder?.call(message) ?? Live2DDebugWidget(text: message, width: Live2DConfig.kDebugWidgetWidth),
+      child: widget.errorBuilder?.call(message) ??
+          Live2DDebugWidget(
+              text: message, width: Live2DConfig.kDebugWidgetWidth),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     const dw = Live2DConfig.kDebugWidgetWidth;
+
+    if (_errorMessage != null && _errorMessage!.isNotEmpty) {
+      return _buildErrorWidget(_errorMessage!);
+    }
+
+    if (_state == Live2DRendererState.destroyed) {
+      return _buildErrorWidget('Live2D rendering destroyed.');
+    }
 
     if (Live2DConfig.kDebugMode) {
       final sb = StringBuffer();
@@ -426,43 +485,48 @@ class Live2DViewState extends State<Live2DView> with WidgetsBindingObserver {
       if (hasError) {
         return _buildErrorWidget(sb.toString());
       }
-    } else if (_textureId == null || Live2D.nativeView.modelList.isEmpty || !_isNativeViewCreated || _isModelLoading || _state != Live2DRendererState.started) {
+    } else if (_textureId == null ||
+        Live2D.nativeView.modelList.isEmpty ||
+        !_isNativeViewCreated ||
+        _isModelLoading ||
+        _state != Live2DRendererState.started) {
       return _buildLoadingWidget();
-    }
-
-    if (_state == Live2DRendererState.destroyed) {
-      final errorMessage = _errorMessage ?? 'Live2D rendering destroyed.';
-      return _buildErrorWidget(errorMessage);
-    }
-
-    if (_errorMessage != null && _errorMessage!.isNotEmpty) {
-      return _buildErrorWidget(_errorMessage!);
     }
 
     if (Platform.isAndroid) {
       return Live2DViewLayout(
         child: Stack(
           children: [
-            // TODO: Work in progress for gesture detection
-            // GestureDetector(
-            //   behavior: widget.hitTestBehavior,
-            //   onTapDown: (details) {
-            //     Live2D.modelController.onTapModel(details.globalPosition);
-            //   },
-            //   child: Texture(
-            //     key: _sizeKey,
-            //     textureId: _textureId!,
-            //     filterQuality: FilterQuality.high,
-            //   ),
-            // ),
-            Texture(
-              key: _sizeKey,
-              textureId: _textureId!,
-              filterQuality: FilterQuality.high,
+            GestureDetector(
+              behavior: widget.hitTestBehavior,
+              onTapUp: (details) {
+                unawaited(
+                    Live2D.modelController.onTapModel(details.localPosition));
+              },
+              onPanStart: (details) {
+                _lastTouchPosition = details.localPosition;
+                unawaited(Live2D.modelController
+                    .setStartLookAt(details.localPosition));
+              },
+              onPanUpdate: (details) {
+                _lastTouchPosition = details.localPosition;
+                unawaited(Live2D.modelController
+                    .setMoveLookAt(details.localPosition));
+              },
+              onPanEnd: (_) {
+                unawaited(
+                    Live2D.modelController.setEndLookAt(_lastTouchPosition));
+              },
+              child: Texture(
+                key: _sizeKey,
+                textureId: _textureId!,
+                filterQuality: FilterQuality.high,
+              ),
             ),
             if (Live2DConfig.kDebugMode) ...[
               Live2DDebugWidget(
-                text: 'Texture ID: $_textureId\nStatus: ${_state.name}\nScale: ${Live2D.nativeView.scale}\n${Live2D.nativeView.offset}',
+                text:
+                    'Texture ID: $_textureId\nStatus: ${_state.name}\nScale: ${Live2D.nativeView.scale}\n${Live2D.nativeView.offset}',
                 width: dw,
               ),
             ],
@@ -490,7 +554,8 @@ class Live2DViewState extends State<Live2DView> with WidgetsBindingObserver {
     // if (Live2D.isHeadTapEnabled || Live2D.isBodyTapEnabled) {
     //   gestures.add(Factory<OneSequenceGestureRecognizer>(() => TapGestureRecognizer()));
     // }
-    gestures.add(Factory<OneSequenceGestureRecognizer>(() => TapGestureRecognizer()));
+    gestures.add(
+        Factory<OneSequenceGestureRecognizer>(() => TapGestureRecognizer()));
     return gestures;
   }
 }

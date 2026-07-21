@@ -18,7 +18,8 @@ class Live2DController {
   }
 
   /// Add a Live2D model to the rendering list.
-  Future<void> addModel({required Live2DModel model, bool showImmediately = true}) {
+  Future<void> addModel(
+      {required Live2DModel model, bool showImmediately = true}) {
     return Live2D.nativeView.addModel(model, showImmediately: showImmediately);
   }
 
@@ -43,13 +44,19 @@ class Live2DController {
   }
 
   /// Start the Live2D model animation.
-  Future<void> startMotion({required String motionGroup, required int motionIndex, int priority = MotionPriority.normal}) {
-    return Live2D.modelController.startMotion(motionGroup: motionGroup, motionIndex: motionIndex, priority: priority);
+  Future<void> startMotion(
+      {required String motionGroup,
+      required int motionIndex,
+      int priority = MotionPriority.normal}) {
+    return Live2D.modelController.startMotion(
+        motionGroup: motionGroup, motionIndex: motionIndex, priority: priority);
   }
 
   /// Start the Live2D model animation randomly.
-  Future<void> startRandomMotion({required String motionGroup, int priority = MotionPriority.normal}) {
-    return Live2D.modelController.startRandomMotion(motionGroup: motionGroup, priority: priority);
+  Future<void> startRandomMotion(
+      {required String motionGroup, int priority = MotionPriority.normal}) {
+    return Live2D.modelController
+        .startRandomMotion(motionGroup: motionGroup, priority: priority);
   }
 
   /// Set the Live2D model expression with the given expression ID.

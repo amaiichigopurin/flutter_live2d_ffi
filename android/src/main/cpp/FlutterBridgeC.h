@@ -24,6 +24,12 @@
 #ifndef FLUTTER_BRIDGE_C_H
 #define FLUTTER_BRIDGE_C_H
 
+#if defined(__GNUC__)
+#define LIVE2D_FFI_EXPORT __attribute__((visibility("default")))
+#else
+#define LIVE2D_FFI_EXPORT
+#endif
+
 #ifdef __cplusplus
 extern "C"
 {
@@ -32,34 +38,37 @@ extern "C"
 // Life cycle methods
 
 // FFI는 bool을 지원하지 않기에 int로 변경
-void nativeOnInit(const char *nativeTempDir, double scale, double x, double y,
-                  int enableHeadTap, int enableBodyTap,
-                  int enableDebugLog, int enableDebugTouchLog);
-void nativeSetScale(double scale);
-void nativeSetOffset(double x, double y);
-void nativeOnStart();
-void nativeOnPause();
-void nativeOnStop();
-void nativeOnDestroy();
+LIVE2D_FFI_EXPORT int nativeGetAbiVersion(void);
+LIVE2D_FFI_EXPORT void nativeOnInit(const char *nativeTempDir, double scale, double x, double y,
+                                   int enableHeadTap, int enableBodyTap,
+                                   int enableDebugLog, int enableDebugTouchLog);
+LIVE2D_FFI_EXPORT void nativeSetScale(double scale);
+LIVE2D_FFI_EXPORT void nativeSetOffset(double x, double y);
+LIVE2D_FFI_EXPORT void nativeOnStart(void);
+LIVE2D_FFI_EXPORT void nativeOnPause(void);
+LIVE2D_FFI_EXPORT void nativeOnStop(void);
+LIVE2D_FFI_EXPORT void nativeOnDestroy(void);
 
 // Added (2025.02.13)
-void nativeOnSurfaceTextureCreated();
-void nativeOnSurfaceTextureDestroyed();
+LIVE2D_FFI_EXPORT void nativeOnSurfaceTextureCreated(void);
+LIVE2D_FFI_EXPORT void nativeOnSurfaceTextureDestroyed(void);
 
 // Model methods
-void nativeSetModelList(const char *modelDir, int modelToDisplay);
-void nativeSetModelIndex(int modelIndex);
+LIVE2D_FFI_EXPORT void nativeSetModelList(const char *modelDir, int modelToDisplay);
+LIVE2D_FFI_EXPORT void nativeSetModelIndex(int modelIndex);
 
 // Motion methods
-void nativeStartMotion(const char *motionGroup, int motionIndex, int priority);
-void nativeStartRandomMotion(const char *motionGroup, int priority);
-void nativeSetExpression(const char *expressionID);
-void nativeSetRandomExpression();
+LIVE2D_FFI_EXPORT void nativeStartMotion(const char *motionGroup, int motionIndex, int priority);
+LIVE2D_FFI_EXPORT void nativeStartRandomMotion(const char *motionGroup, int priority);
+LIVE2D_FFI_EXPORT void nativeSetExpression(const char *expressionID);
+LIVE2D_FFI_EXPORT void nativeSetRandomExpression(void);
+LIVE2D_FFI_EXPORT void nativeSetLipSyncVolume(double value);
 
 // Touch event methods
-void nativeOnTouchesBegan(double pointX, double pointY);
-void nativeOnTouchesEnded(double pointX, double pointY);
-void nativeOnTouchesMoved(double pointX, double pointY);
+LIVE2D_FFI_EXPORT void nativeOnTouchesBegan(double pointX, double pointY);
+LIVE2D_FFI_EXPORT void nativeOnTouchesEnded(double pointX, double pointY);
+LIVE2D_FFI_EXPORT void nativeOnTouchesMoved(double pointX, double pointY);
+LIVE2D_FFI_EXPORT void nativeOnTouch(double pointX, double pointY);
 
 extern void callJavaMethodFromNative(const char *javaMethodName);
 extern void sendTapDetailsToJava(float x, float y);

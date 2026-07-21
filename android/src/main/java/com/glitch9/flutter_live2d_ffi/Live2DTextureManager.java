@@ -3,82 +3,84 @@ package com.glitch9.flutter_live2d_ffi;
 import android.os.Handler;
 import android.os.Looper;
 
+import androidx.annotation.Nullable;
+
 import com.glitch9.flutter_live2d_ffi.GLSurfaceTexture.GLSurfaceTexture;
 
 import io.flutter.view.TextureRegistry;
 
-public class Live2DTextureManager {
+/** Owns the Flutter texture entry and its renderer as one disposable unit. */
+public final class Live2DTextureManager {
     private final TextureRegistry textureRegistry;
-    private GLSurfaceTexture glSurfaceTexture;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
-    public boolean textureIsNull() {
-        return glSurfaceTexture == null;
-    }
+    @Nullable
+    private TextureRegistry.SurfaceTextureEntry textureEntry;
+    @Nullable
+    private GLSurfaceTexture glSurfaceTexture;
 
     public Live2DTextureManager(TextureRegistry textureRegistry) {
         this.textureRegistry = textureRegistry;
     }
 
+    public boolean textureIsNull() {
+        return glSurfaceTexture == null;
+    }
+
     public void createSurfaceTexture() {
-        if (Looper.myLooper() != Looper.getMainLooper()) {
-            new Handler(Looper.getMainLooper()).post(new Runnable() {
-                @Override
-                public void run() {
-                    createSurfaceTextureInternal();
-                }
-            });
-            return;
+        runOnMain(this::createSurfaceTextureInternal);
+    }
+
+    private synchronized void createSurfaceTextureInternal() {
+        disposeTextureInternal();
+
+        textureEntry = textureRegistry.createSurfaceTexture();
+        glSurfaceTexture = new GLSurfaceTexture(
+                textureEntry.surfaceTexture(),
+                new Live2DRenderer()
+        );
+        FlutterBridgeJava.onSurfaceCreated(textureEntry.id());
+    }
+
+    public boolean onSurfaceChanged(int width, int height) {
+        final GLSurfaceTexture texture = glSurfaceTexture;
+        if (texture == null) {
+            Live2DJavaLogger.severe("onSurfaceChanged called without a texture");
+            return false;
         }
-        createSurfaceTextureInternal();
+        return texture.onSurfaceChanged(width, height);
     }
 
-    private void createSurfaceTextureInternal() {
-        // 1) Flutter TextureRegistry 통해 SurfaceTextureEntry 생성
-        TextureRegistry.SurfaceTextureEntry entry = textureRegistry.createSurfaceTexture();
-        // 2) SurfaceTexture 가져오기
-        android.graphics.SurfaceTexture surfaceTexture = entry.surfaceTexture();
-
-        disposeTexture();
-
-        // 3) Native OpenGL 렌더러(별도 클래스) 시작
-        glSurfaceTexture = new GLSurfaceTexture(surfaceTexture, new Live2DRenderer());
-
-        FlutterBridgeJava.onSurfaceCreated(entry.id());
+    public boolean queueEvent(Runnable operation) {
+        return queueEvent(operation, null);
     }
 
-    public void onSurfaceChanged(int width, int height) {
-        if (glSurfaceTexture == null) {
-            Live2DJavaLogger.severe("onSurfaceChanged is called, but GLSurfaceTexture is null");
-            return;
-        }
-        glSurfaceTexture.onSurfaceChanged(width, height);
+    public boolean queueEvent(Runnable operation, Runnable onRejected) {
+        final GLSurfaceTexture texture = glSurfaceTexture;
+        return texture != null && texture.queueEvent(operation, onRejected);
     }
 
-    public void onRenderPaused() {
-        disposeTexture();
+    public void disposeTexture() {
+        runOnMain(this::disposeTextureInternal);
     }
 
-    public void onRenderResumed() {
-        // Surface를 다시 만들어서 Flutter로 ID를 전달
-        createSurfaceTexture();
-    }
-
-//    public void onRenderStopped() {
-//        disposeTexture();
-//    }
-//
-//    public synchronized void onRenderDestroyed() {
-//        if (glSurfaceTexture != null) {
-//            glSurfaceTexture.disposeRenderer(); // stop the renderer before releasing the texture
-//            glSurfaceTexture.disposeTexture();
-//            glSurfaceTexture = null;
-//        }
-//    }
-
-    public synchronized void disposeTexture() {
+    private synchronized void disposeTextureInternal() {
         if (glSurfaceTexture != null) {
             glSurfaceTexture.disposeTexture();
             glSurfaceTexture = null;
+        }
+        if (textureEntry != null) {
+            textureEntry.release();
+            textureEntry = null;
+            FlutterBridgeJava.onSurfaceDestroyed();
+        }
+    }
+
+    private void runOnMain(Runnable operation) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            operation.run();
+        } else {
+            mainHandler.post(operation);
         }
     }
 }

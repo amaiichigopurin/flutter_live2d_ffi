@@ -31,22 +31,28 @@ LAppTextureManager::CreateTextureFromPngFile(std::string fileName) {
         }
     }
 
-    GLuint textureId;
-    int width, height, channels;
-    unsigned int size;
-    unsigned char *png;
-    unsigned char *address;
+    GLuint textureId = 0;
+    int width = 0, height = 0, channels = 0;
+    Csm::csmSizeInt size = 0;
 
-    address = LAppPal::LoadFileAsBytes(fileName, &size);
+    unsigned char *address = LAppPal::LoadFileAsBytes(fileName, &size);
+    if (address == nullptr || size == 0) {
+        return nullptr;
+    }
 
     // png情報を取得する
-    png = stbi_load_from_memory(
+    unsigned char *png = stbi_load_from_memory(
             address,
             static_cast<int>(size),
             &width,
             &height,
             &channels,
             STBI_rgb_alpha);
+    LAppPal::ReleaseBytes(address);
+    if (png == nullptr || width <= 0 || height <= 0) {
+        stbi_image_free(png);
+        return nullptr;
+    }
     {
 #ifdef PREMULTIPLIED_ALPHA_ENABLE
         unsigned int* fourBytes = reinterpret_cast<unsigned int*>(png);
@@ -60,6 +66,10 @@ LAppTextureManager::CreateTextureFromPngFile(std::string fileName) {
 
     // OpenGL用のテクスチャを生成する
     glGenTextures(1, &textureId);
+    if (textureId == 0) {
+        stbi_image_free(png);
+        return nullptr;
+    }
     glBindTexture(GL_TEXTURE_2D, textureId);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, png);
     glGenerateMipmap(GL_TEXTURE_2D);
@@ -67,9 +77,14 @@ LAppTextureManager::CreateTextureFromPngFile(std::string fileName) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glBindTexture(GL_TEXTURE_2D, 0);
 
+    if (glGetError() != GL_NO_ERROR) {
+        glDeleteTextures(1, &textureId);
+        stbi_image_free(png);
+        return nullptr;
+    }
+
     // 解放処理
     stbi_image_free(png);
-    LAppPal::ReleaseBytes(address);
 
     LAppTextureManager::TextureInfo *textureInfo = new LAppTextureManager::TextureInfo();
     if (textureInfo != NULL) {

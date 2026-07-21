@@ -57,12 +57,14 @@ csmByte *LAppPal::LoadFileAsBytes(const string &filePath, csmSizeInt *outSize) {
     logInfo(CLASS_NAME, "📂 Loading file: %s", filePath.c_str());
 
     if (!outSize) return nullptr;
+    *outSize = 0;
 
     std::string resolvedFilePath = filePath;
 
     // 파일 명은 무조건 nativeTempDir로 시작해야한다.
     // nativeTempDir로 시작하지 않을 경우, nativeTempDir를 앞에 붙여준다.
-    if (filePath.find(LAppSettings::NativeTempDir) == std::string::npos) {
+    if (!LAppSettings::NativeTempDir.empty()
+        && filePath.find(LAppSettings::NativeTempDir) == std::string::npos) {
         resolvedFilePath = LAppSettings::NativeTempDir + filePath;
     }
 
@@ -87,11 +89,6 @@ csmByte *LAppPal::LoadFileAsBytes(const string &filePath, csmSizeInt *outSize) {
         //file.close(); // 파일 닫기 추가
         return nullptr;
     }
-
-    // ✅ 파일 닫기가 자동으로 수행되도록 스코프를 설정
-    {
-        std::ifstream tempFile(resolvedFilePath, std::ios::binary);
-    } // ← 여기서 `tempFile`이 소멸되면서 자동으로 닫힘
 
     *outSize = static_cast<csmSizeInt>(size);
     csmByte *byteArray = new csmByte[size];

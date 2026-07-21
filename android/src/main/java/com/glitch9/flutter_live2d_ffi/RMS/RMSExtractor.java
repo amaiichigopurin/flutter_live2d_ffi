@@ -1,6 +1,5 @@
 package com.glitch9.flutter_live2d_ffi.RMS;
 
-
 import android.content.Context;
 import android.media.AudioFormat;
 import android.media.MediaCodec;
@@ -17,42 +16,35 @@ import com.glitch9.flutter_live2d_ffi.Live2DJavaLogger;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.HashMap;
-import java.util.concurrent.CountDownLatch;
+import java.util.Map;
 
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 
-
-public class RMSExtractor implements MethodChannel.MethodCallHandler {
-    public static final String LOG_TAG = "flutter_live2d_ffi";
+/** Decodes audio and emits normalized RMS samples for one request at a time. */
+public final class RMSExtractor implements MethodChannel.MethodCallHandler {
+    private static final String ERROR_TAG = "flutter_live2d_lip_sync";
     private static final int POINTS_PER_SECOND = 10;
 
-    // MethodChannel dedicated to the RMSExtractor class
     private final MethodChannel methodChannel;
     private final Context context;
-    private final CountDownLatch finishCount = new CountDownLatch(1);
-
-
-    private int expectedPoints;
-
-    private MethodChannel.Result result;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private MediaCodec decoder;
     private MediaExtractor extractor;
-    private long durationMillis = 0L;
-    private float currentProgress = 0F;
-    private volatile boolean started = false;
-
-    private boolean inputEof = false;
-    private int sampleRate = 0;
+    private boolean started;
+    private boolean inputEof;
+    private long activeJobId = -1L;
+    private long durationMillis;
+    private int expectedPoints;
+    private int sampleRate;
     private int channels = 1;
-    private int pcmEncodingBit = 16;
-    private long totalSamples = 0L;
-    private long perSamplePoints = 0L;
-    private long sampleCount = 0L;
-    private double sampleSum = 0.0;
-
+    private int pcmEncoding = AudioFormat.ENCODING_PCM_16BIT;
+    private long samplesPerPoint = 1L;
+    private long sampleCount;
+    private double sampleSum;
 
     public RMSExtractor(Context context, MethodChannel methodChannel) {
         this.context = context;
@@ -61,274 +53,300 @@ public class RMSExtractor implements MethodChannel.MethodCallHandler {
     }
 
     @Override
-    public void onMethodCall(@NonNull MethodCall call, @NonNull MethodChannel.Result result) {
-        this.result = result;
-
-        // only one method exists
-        if (call.method.equals("onStartExtractRMS")) {
-            String path = call.argument("audioFilePath");
-            startDecode(path);
-        }
-    }
-
-    private void invokeFlutterMethod(String method, Object arguments) {
-        if (Looper.myLooper() != Looper.getMainLooper()) {
-            new Handler(Looper.getMainLooper()).post(new Runnable() {
-                @Override
-                public void run() {
-                    invokeFlutterMethod(method, arguments);
+    public synchronized void onMethodCall(
+            @NonNull MethodCall call,
+            @NonNull MethodChannel.Result result
+    ) {
+        switch (call.method) {
+            case "onStartExtractRMS":
+                startFromCall(call, result);
+                break;
+            case "onCancelExtractRMS":
+                final Number requestedJobId = call.argument("jobId");
+                if (requestedJobId != null && requestedJobId.longValue() == activeJobId) {
+                    stop(false, null);
                 }
-            });
-            return;
-        }
-
-        //Live2DJavaLogger.info("MethodChannel(Java->Flutter): " + method);
-
-        if (methodChannel != null) {
-            methodChannel.invokeMethod(method, arguments);
+                result.success(null);
+                break;
+            default:
+                result.notImplemented();
+                break;
         }
     }
 
-    public void startDecode(String path) {
+    private void startFromCall(MethodCall call, MethodChannel.Result result) {
         if (started) {
-            Live2DJavaLogger.severe("Failed to start decoding: already started");
+            result.error(ERROR_TAG, "An RMS extraction job is already running", null);
             return;
         }
 
+        final String path = call.argument("audioFilePath");
+        final Number jobId = call.argument("jobId");
+        if (path == null || path.isEmpty() || jobId == null) {
+            result.error(ERROR_TAG, "audioFilePath and jobId are required", null);
+            return;
+        }
+
+        try {
+            startDecode(path, jobId.longValue());
+            final Map<String, Object> response = new HashMap<>();
+            response.put("jobId", activeJobId);
+            response.put("accepted", true);
+            result.success(response);
+        } catch (Exception error) {
+            Live2DJavaLogger.severe("Unable to start RMS extraction: " + error.getMessage());
+            cleanupCodec();
+            resetState();
+            result.error(ERROR_TAG, error.getMessage(), error.toString());
+        }
+    }
+
+    private void startDecode(String path, long jobId) throws IOException {
+        resetAccumulator();
+        activeJobId = jobId;
         started = true;
 
-        try {
-            MediaFormat format = getFormat(path);
-            if (format == null) {
-                throw new RuntimeException("No audio format found");
-            }
-            String mime = format.getString(MediaFormat.KEY_MIME);
-            if (mime == null) {
-                throw new RuntimeException("No MIME type found");
-            }
-            decoder = MediaCodec.createDecoderByType(mime);
-            decoder.configure(format, null, null, 0);
-            decoder.setCallback(new MediaCodec.Callback() {
-                @Override
-                public void onInputBufferAvailable(@NonNull MediaCodec codec, int index) {
-                    if (inputEof) return;
-                    if (extractor == null) return;
-                    ByteBuffer buf = codec.getInputBuffer(index);
-                    if (buf != null) {
-                        int size = extractor.readSampleData(buf, 0);
-                        if (size > 0) {
-                            codec.queueInputBuffer(index, 0, size, extractor.getSampleTime(), 0);
-                            extractor.advance();
-                        } else {
-                            codec.queueInputBuffer(
-                                    index,
-                                    0,
-                                    0,
-                                    0,
-                                    MediaCodec.BUFFER_FLAG_END_OF_STREAM
-                            );
-                            inputEof = true;
-                        }
-                    }
-                }
-
-                @Override
-                public void onOutputFormatChanged(@NonNull MediaCodec codec, @NonNull MediaFormat format) {
-                    sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE);
-                    channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
-                    pcmEncodingBit = 16;
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                        if (format.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
-                            int encoding = format.getInteger(MediaFormat.KEY_PCM_ENCODING);
-                            switch (encoding) {
-                                case AudioFormat.ENCODING_PCM_16BIT:
-                                    pcmEncodingBit = 16;
-                                    break;
-                                case AudioFormat.ENCODING_PCM_8BIT:
-                                    pcmEncodingBit = 8;
-                                    break;
-                                case AudioFormat.ENCODING_PCM_FLOAT:
-                                    pcmEncodingBit = 32;
-                                    break;
-                                default:
-                                    pcmEncodingBit = 16;
-                            }
-                        }
-                    }
-                    totalSamples = (sampleRate * durationMillis) / 1000;
-                    //perSamplePoints = totalSamples / expectedPoints;
-                    perSamplePoints = (expectedPoints > 0) ? totalSamples / expectedPoints : 1;
-                    Live2DJavaLogger.info("Sample Rate: " + sampleRate);
-                }
-
-                @Override
-                public void onError(@NonNull MediaCodec codec, @NonNull MediaCodec.CodecException e) {
-                    result.error(
-                            LOG_TAG,
-                            e.getMessage(),
-                            "An error is thrown while decoding the audio file"
-                    );
-
-                    invokeFlutterMethod("onExtractRMSComplete", null); // 여기도 필요
-                    finishCount.countDown();
-                }
-
-                @Override
-                public void onOutputBufferAvailable(@NonNull MediaCodec codec, int index, @NonNull MediaCodec.BufferInfo info) {
-                    if (info.size > 0) {
-                        ByteBuffer buf = codec.getOutputBuffer(index);
-                        if (buf != null) {
-                            int size = info.size;
-                            buf.position(info.offset);
-                            switch (pcmEncodingBit) {
-                                case 8:
-                                    handle8bit(size, buf);
-                                    break;
-                                case 16:
-                                    handle16bit(size, buf);
-                                    break;
-                                case 32:
-                                    handle32bit(size, buf);
-                                    break;
-                            }
-                            codec.releaseOutputBuffer(index, false);
-                        }
-                    }
-
-                    if (isEof(info)) {
-                        stop();
-                    }
-                }
-            });
-            decoder.start();
-
-        } catch (Exception e) {
-            result.error(
-                    LOG_TAG,
-                    e.getMessage(),
-                    "An error is thrown before decoding the audio file"
-            );
+        final MediaFormat inputFormat = findAudioFormat(path);
+        final String mime = inputFormat.getString(MediaFormat.KEY_MIME);
+        if (mime == null) {
+            throw new IllegalArgumentException("Audio MIME type is missing");
         }
+
+        decoder = MediaCodec.createDecoderByType(mime);
+        decoder.configure(inputFormat, null, null, 0);
+        decoder.setCallback(new MediaCodec.Callback() {
+            @Override
+            public void onInputBufferAvailable(@NonNull MediaCodec codec, int index) {
+                if (!started || inputEof || extractor == null) {
+                    return;
+                }
+
+                final ByteBuffer buffer = codec.getInputBuffer(index);
+                if (buffer == null) {
+                    return;
+                }
+                final int size = extractor.readSampleData(buffer, 0);
+                if (size > 0) {
+                    codec.queueInputBuffer(index, 0, size, extractor.getSampleTime(), 0);
+                    extractor.advance();
+                } else {
+                    codec.queueInputBuffer(index, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                    inputEof = true;
+                }
+            }
+
+            @Override
+            public void onOutputFormatChanged(@NonNull MediaCodec codec, @NonNull MediaFormat format) {
+                sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+                channels = Math.max(1, format.getInteger(MediaFormat.KEY_CHANNEL_COUNT));
+                pcmEncoding = AudioFormat.ENCODING_PCM_16BIT;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                        && format.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                    pcmEncoding = format.getInteger(MediaFormat.KEY_PCM_ENCODING);
+                }
+
+                final long totalFrames = Math.max(1L, sampleRate * durationMillis / 1000L);
+                samplesPerPoint = Math.max(1L, totalFrames / Math.max(1, expectedPoints));
+            }
+
+            @Override
+            public void onError(
+                    @NonNull MediaCodec codec,
+                    @NonNull MediaCodec.CodecException error
+            ) {
+                stop(false, error);
+            }
+
+            @Override
+            public void onOutputBufferAvailable(
+                    @NonNull MediaCodec codec,
+                    int index,
+                    @NonNull MediaCodec.BufferInfo info
+            ) {
+                try {
+                    if (started && info.size > 0) {
+                        final ByteBuffer buffer = codec.getOutputBuffer(index);
+                        if (buffer != null) {
+                            buffer.position(info.offset);
+                            buffer.limit(info.offset + info.size);
+                            buffer.order(ByteOrder.LITTLE_ENDIAN);
+                            consumePcm(buffer);
+                        }
+                    }
+                } catch (RuntimeException error) {
+                    stop(false, error);
+                    return;
+                } finally {
+                    try {
+                        codec.releaseOutputBuffer(index, false);
+                    } catch (IllegalStateException ignored) {
+                        // The codec may already have been released by the error path.
+                    }
+                }
+
+                if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                    stop(true, null);
+                }
+            }
+        });
+        decoder.start();
     }
 
-    private MediaFormat getFormat(String path) {
-        MediaExtractor mediaExtractor = new MediaExtractor();
-        this.extractor = mediaExtractor;
-        Uri uri = Uri.parse(path);
+    private MediaFormat findAudioFormat(String path) throws IOException {
+        extractor = new MediaExtractor();
+        extractor.setDataSource(context, Uri.parse(path), null);
 
-        try {
-            mediaExtractor.setDataSource(context, uri, null);
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
-
-        int trackCount = mediaExtractor.getTrackCount();
-        for (int i = 0; i < trackCount; i++) {
-            MediaFormat format = mediaExtractor.getTrackFormat(i);
-            String mime = format.getString(MediaFormat.KEY_MIME);
-            if (mime != null && mime.contains("audio")) {
-                durationMillis = format.getLong(MediaFormat.KEY_DURATION) / 1000;
-                expectedPoints = (int) ((durationMillis / 1000.0) * POINTS_PER_SECOND);
-
-                HashMap<String, Object> args = new HashMap<>();
-                args.put("durationMillis", durationMillis);
-                args.put("expectedPoints", expectedPoints);
-                invokeFlutterMethod("onExtractMediaFormat", args);
-
-                mediaExtractor.selectTrack(i);
+        for (int index = 0; index < extractor.getTrackCount(); index++) {
+            final MediaFormat format = extractor.getTrackFormat(index);
+            final String mime = format.getString(MediaFormat.KEY_MIME);
+            if (mime != null && mime.startsWith("audio/")) {
+                durationMillis = format.containsKey(MediaFormat.KEY_DURATION)
+                        ? Math.max(0L, format.getLong(MediaFormat.KEY_DURATION) / 1000L)
+                        : 0L;
+                expectedPoints = Math.max(1,
+                        (int) Math.ceil(durationMillis / 1000.0 * POINTS_PER_SECOND));
+                extractor.selectTrack(index);
+                emit("onExtractMediaFormat", mapOf(
+                        "durationMillis", durationMillis,
+                        "expectedPoints", expectedPoints
+                ));
                 return format;
             }
         }
-        return null;
+        throw new IllegalArgumentException("No audio track found");
     }
 
-    // RMS 계산
-    private void rms(float value) {
-        if (sampleCount == perSamplePoints) {
-            currentProgress++;
-            float progress = currentProgress / expectedPoints;
-
-            // Discard redundant values and release resources
-            if (progress > 1.0F) {
-                double rms = sqrt(sampleSum / perSamplePoints);
-                invokeFlutterMethod("onExtractRMS", rms); // don't forget to send the last rms value
-                stop();
-                return;
-            }
-
-            double rms = sqrt(sampleSum / perSamplePoints);
-
-            //extractorCallBack.onProgress(progress);
-            sampleCount = 0;
-            sampleSum = 0.0;
-
-            HashMap<String, Object> args = new HashMap<>();
-            args.put("rms", rms);
-            invokeFlutterMethod(
-                    "onExtractRMS",
-                    args
-            );
+    private void consumePcm(ByteBuffer buffer) {
+        switch (pcmEncoding) {
+            case AudioFormat.ENCODING_PCM_8BIT:
+                while (buffer.remaining() >= channels) {
+                    double frame = 0.0;
+                    for (int channel = 0; channel < channels; channel++) {
+                        frame += ((buffer.get() & 0xFF) - 128) / 128.0;
+                    }
+                    addSample(frame / channels);
+                }
+                break;
+            case AudioFormat.ENCODING_PCM_FLOAT:
+                while (buffer.remaining() >= channels * 4) {
+                    double frame = 0.0;
+                    for (int channel = 0; channel < channels; channel++) {
+                        frame += Math.max(-1.0, Math.min(1.0, buffer.getFloat()));
+                    }
+                    addSample(frame / channels);
+                }
+                break;
+            case AudioFormat.ENCODING_PCM_16BIT:
+            default:
+                while (buffer.remaining() >= channels * 2) {
+                    double frame = 0.0;
+                    for (int channel = 0; channel < channels; channel++) {
+                        frame += buffer.getShort() / 32768.0;
+                    }
+                    addSample(frame / channels);
+                }
+                break;
         }
+    }
 
+    private void addSample(double value) {
+        sampleSum += value * value;
         sampleCount++;
-        sampleSum += Math.pow(value, 2.0);
-    }
-
-    private void handle8bit(int size, ByteBuffer buf) {
-        for (int i = 0; i < size / (channels == 2 ? 2 : 1); i++) {
-            float result = buf.get() / 128f;
-            if (channels == 2) {
-                buf.get();
-            }
-            rms(result);
+        if (sampleCount >= samplesPerPoint) {
+            emitAccumulatedSample();
         }
     }
 
-    private void handle16bit(int size, ByteBuffer buf) {
-        for (int i = 0; i < size / (channels == 2 ? 4 : 2); i++) {
-            int first = buf.get();
-            int second = buf.get() << 8;
-            float value = (first | second) / 32767f;
-            if (channels == 2) {
-                buf.get();
-                buf.get();
+    private void emitAccumulatedSample() {
+        if (sampleCount == 0) {
+            return;
+        }
+        final double rms = Math.max(0.0, Math.min(1.0, Math.sqrt(sampleSum / sampleCount)));
+        emit("onExtractRMS", mapOf("rms", rms));
+        sampleCount = 0L;
+        sampleSum = 0.0;
+    }
+
+    private synchronized void stop(boolean completed, Throwable error) {
+        if (!started) {
+            return;
+        }
+
+        if (completed) {
+            emitAccumulatedSample();
+        }
+        if (error != null) {
+            emit("onExtractRMSError", mapOf("message", String.valueOf(error.getMessage())));
+        }
+
+        final long finishedJobId = activeJobId;
+        cleanupCodec();
+        resetState();
+        emit("onExtractRMSComplete", mapOf(
+                "jobId", finishedJobId,
+                "cancelled", !completed && error == null,
+                "success", completed && error == null
+        ));
+    }
+
+    public synchronized void dispose() {
+        if (started) {
+            stop(false, null);
+        } else {
+            cleanupCodec();
+        }
+        methodChannel.setMethodCallHandler(null);
+    }
+
+    private void cleanupCodec() {
+        if (decoder != null) {
+            try {
+                decoder.stop();
+            } catch (IllegalStateException ignored) {
             }
-            rms(value);
+            decoder.release();
+            decoder = null;
+        }
+        if (extractor != null) {
+            extractor.release();
+            extractor = null;
         }
     }
 
-    private void handle32bit(int size, ByteBuffer buf) {
-        for (int i = 0; i < size / (channels == 2 ? 8 : 4); i++) {
-            long first = buf.get();
-            long second = buf.get() << 8;
-            long third = buf.get() << 16;
-            long forth = buf.get() << 24;
-            float value = (first | second | third | forth) / 2147483648f;
-            if (channels == 2) {
-                buf.get();
-                buf.get();
-                buf.get();
-                buf.get();
-            }
-            rms(value);
-        }
+    private void resetAccumulator() {
+        inputEof = false;
+        durationMillis = 0L;
+        expectedPoints = 1;
+        sampleRate = 0;
+        channels = 1;
+        pcmEncoding = AudioFormat.ENCODING_PCM_16BIT;
+        samplesPerPoint = 1L;
+        sampleCount = 0L;
+        sampleSum = 0.0;
     }
 
-    private void stop() {
-        if (!started) return;
+    private void resetState() {
         started = false;
-        decoder.stop();
-        decoder.release();
-        extractor.release();
-        finishCount.countDown();
-        invokeFlutterMethod("onExtractRMSComplete", null);
+        activeJobId = -1L;
+        resetAccumulator();
     }
 
-    private boolean isEof(MediaCodec.BufferInfo info) {
-        return (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
+    private void emit(String method, Map<String, Object> arguments) {
+        if (!arguments.containsKey("jobId")) {
+            arguments.put("jobId", activeJobId);
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            methodChannel.invokeMethod(method, arguments);
+        } else {
+            mainHandler.post(() -> methodChannel.invokeMethod(method, arguments));
+        }
     }
 
-    private double sqrt(double value) {
-        return Math.sqrt(value);
+    private static Map<String, Object> mapOf(Object... values) {
+        final Map<String, Object> map = new HashMap<>();
+        for (int index = 0; index < values.length; index += 2) {
+            map.put((String) values[index], values[index + 1]);
+        }
+        return map;
     }
 }

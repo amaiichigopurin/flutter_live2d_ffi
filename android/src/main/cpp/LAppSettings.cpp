@@ -13,8 +13,8 @@ namespace LAppSettings {
     using namespace Csm;
 
     // 초기 설정을 위해 추가
-    csmChar *NativeTempDir;
-    csmChar *ModelListStr;
+    std::string NativeTempDir;
+    std::string ModelListStr;
 
     // 립 싱크를 위해 추가
     csmFloat32 LipSyncVolume = 0.0f;
@@ -29,9 +29,9 @@ namespace LAppSettings {
     csmBool IsDestroyingSurfaceTexture = false;
 
     // Flutter에서 모션 제어
-    csmChar *CurrentMotionGroup;
+    std::string CurrentMotionGroup;
     csmInt32 CurrentMotionIndex = 0;
-    csmChar *CurrentExpressionID;
+    std::string CurrentExpressionID;
 
     // 네이티브 터치 기능 ON/OFF
     csmBool IsHeadTapEnabled = true; // 머리 터치 활성화 여부

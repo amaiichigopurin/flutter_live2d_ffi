@@ -61,11 +61,13 @@ LAppModel::~LAppModel() {
     ReleaseMotions();
     ReleaseExpressions();
 
-    for (csmInt32 i = 0; i < _modelSetting->GetMotionGroupCount(); i++) {
-        const csmChar *group = _modelSetting->GetMotionGroupName(i);
-        ReleaseMotionGroup(group);
+    if (_modelSetting != NULL) {
+        for (csmInt32 i = 0; i < _modelSetting->GetMotionGroupCount(); i++) {
+            const csmChar *group = _modelSetting->GetMotionGroupName(i);
+            ReleaseMotionGroup(group);
+        }
+        delete _modelSetting;
     }
-    delete _modelSetting;
 }
 
 void LAppModel::LoadAssets(const csmChar *dir, const csmChar *fileName) {
@@ -75,10 +77,15 @@ void LAppModel::LoadAssets(const csmChar *dir, const csmChar *fileName) {
 
     logInfo(CLASS_NAME, "load model setting: %s", fileName);
 
-    csmSizeInt size;
+    csmSizeInt size = 0;
     const csmString path = csmString(dir) + fileName;
 
     csmByte *buffer = CreateBuffer(path.GetRawString(), &size);
+    if (buffer == NULL || size == 0) {
+        logError(CLASS_NAME, "Unable to load model settings: %s", path.GetRawString());
+        IsLoadingAssets = false;
+        return;
+    }
     ICubismModelSetting *setting = new CubismModelSettingJson(buffer, size);
     DeleteBuffer(buffer, path.GetRawString());
 
@@ -103,7 +110,7 @@ void LAppModel::SetupModel(ICubismModelSetting *setting) {
     _modelSetting = setting;
 
     csmByte *buffer;
-    csmSizeInt size;
+    csmSizeInt size = 0;
 
     //Cubism Model
     if (strcmp(_modelSetting->GetModelFileName(), "") != 0) {
@@ -113,6 +120,12 @@ void LAppModel::SetupModel(ICubismModelSetting *setting) {
         logInfo(CLASS_NAME, "create model: %s", setting->GetModelFileName());
 
         buffer = CreateBuffer(path.GetRawString(), &size);
+        if (buffer == NULL || size == 0) {
+            logError(CLASS_NAME, "Unable to load model data: %s", path.GetRawString());
+            _updating = false;
+            IsLoadingAssets = false;
+            return;
+        }
         LoadModel(buffer, size);
         DeleteBuffer(buffer, path.GetRawString());
     }
@@ -126,6 +139,10 @@ void LAppModel::SetupModel(ICubismModelSetting *setting) {
             path = _modelHomeDir + path;
 
             buffer = CreateBuffer(path.GetRawString(), &size);
+            if (buffer == NULL || size == 0) {
+                logWarning(CLASS_NAME, "Skipping missing expression: %s", path.GetRawString());
+                continue;
+            }
             ACubismMotion *motion = LoadExpression(buffer, size, name.GetRawString());
 
             if (motion) {
@@ -146,8 +163,12 @@ void LAppModel::SetupModel(ICubismModelSetting *setting) {
         path = _modelHomeDir + path;
 
         buffer = CreateBuffer(path.GetRawString(), &size);
-        LoadPhysics(buffer, size);
-        DeleteBuffer(buffer, path.GetRawString());
+        if (buffer != NULL && size > 0) {
+            LoadPhysics(buffer, size);
+            DeleteBuffer(buffer, path.GetRawString());
+        } else {
+            logWarning(CLASS_NAME, "Skipping missing physics file: %s", path.GetRawString());
+        }
     }
 
     //Pose
@@ -156,8 +177,12 @@ void LAppModel::SetupModel(ICubismModelSetting *setting) {
         path = _modelHomeDir + path;
 
         buffer = CreateBuffer(path.GetRawString(), &size);
-        LoadPose(buffer, size);
-        DeleteBuffer(buffer, path.GetRawString());
+        if (buffer != NULL && size > 0) {
+            LoadPose(buffer, size);
+            DeleteBuffer(buffer, path.GetRawString());
+        } else {
+            logWarning(CLASS_NAME, "Skipping missing pose file: %s", path.GetRawString());
+        }
     }
 
     //EyeBlink
@@ -190,8 +215,12 @@ void LAppModel::SetupModel(ICubismModelSetting *setting) {
         csmString path = _modelSetting->GetUserDataFile();
         path = _modelHomeDir + path;
         buffer = CreateBuffer(path.GetRawString(), &size);
-        LoadUserData(buffer, size);
-        DeleteBuffer(buffer, path.GetRawString());
+        if (buffer != NULL && size > 0) {
+            LoadUserData(buffer, size);
+            DeleteBuffer(buffer, path.GetRawString());
+        } else {
+            logWarning(CLASS_NAME, "Skipping missing user data: %s", path.GetRawString());
+        }
     }
 
     // EyeBlinkIds
@@ -212,6 +241,8 @@ void LAppModel::SetupModel(ICubismModelSetting *setting) {
 
     if (_modelSetting == NULL || _modelMatrix == NULL) {
         logError(CLASS_NAME, "Failed to SetupModel().");
+        _updating = false;
+        IsLoadingAssets = false;
         return;
     }
 
@@ -253,6 +284,10 @@ void LAppModel::PreloadMotionGroup(const csmChar *group) {
         csmByte *buffer;
         csmSizeInt size;
         buffer = CreateBuffer(path.GetRawString(), &size);
+        if (buffer == NULL || size == 0) {
+            logWarning(CLASS_NAME, "Skipping missing motion: %s", path.GetRawString());
+            continue;
+        }
         CubismMotion *tmpMotion = static_cast<CubismMotion *>(LoadMotion(buffer, size,
                                                                          name.GetRawString(), NULL,
                                                                          NULL, _modelSetting, group,
@@ -324,8 +359,8 @@ void LAppModel::Update() {
     //-----------------------------------------------------------------
     _model->LoadParameters(); // 前回セーブされた状態をロード
     if (_motionManager->IsFinished()) {
-        if (CurrentMotionGroup != NULL) {
-            StartMotion(CurrentMotionGroup, CurrentMotionIndex, PriorityIdle);
+        if (!CurrentMotionGroup.empty()) {
+            StartMotion(CurrentMotionGroup.c_str(), CurrentMotionIndex, PriorityIdle);
         } else {
             StartMotion(MotionGroupIdle, CurrentMotionIndex, PriorityIdle);
         }
@@ -400,6 +435,11 @@ CubismMotionQueueEntryHandle
 LAppModel::StartMotion(const csmChar *group, csmInt32 no, csmInt32 priority,
                        ACubismMotion::FinishedMotionCallback onFinishedMotionHandler,
                        ACubismMotion::BeganMotionCallback onBeganMotionHandler) {
+    if (_modelSetting == NULL || group == NULL || group[0] == '\0'
+        || no < 0 || no >= _modelSetting->GetMotionCount(group)) {
+        logError(CLASS_NAME, "Invalid motion group/index");
+        return InvalidMotionQueueEntryHandleValue;
+    }
     if (priority == PriorityForce) {
         _motionManager->SetReservePriority(priority);
     } else if (!_motionManager->ReserveMotion(priority)) {
@@ -419,8 +459,12 @@ LAppModel::StartMotion(const csmChar *group, csmInt32 no, csmInt32 priority,
         path = _modelHomeDir + path;
 
         csmByte *buffer;
-        csmSizeInt size;
+        csmSizeInt size = 0;
         buffer = CreateBuffer(path.GetRawString(), &size);
+        if (buffer == NULL || size == 0) {
+            logError(CLASS_NAME, "Unable to load motion: %s", path.GetRawString());
+            return InvalidMotionQueueEntryHandleValue;
+        }
         motion = static_cast<CubismMotion *>(LoadMotion(buffer, size, NULL, onFinishedMotionHandler,
                                                         onBeganMotionHandler, _modelSetting, group,
                                                         no));
@@ -446,6 +490,9 @@ LAppModel::StartMotion(const csmChar *group, csmInt32 no, csmInt32 priority,
     // TODO: Printing too often. So I commented it out for now.
     // logInfo(CLASS_NAME, "start motion: [%s_%d]", group, no);
 
+    if (motion == NULL) {
+        return InvalidMotionQueueEntryHandleValue;
+    }
     return _motionManager->StartMotionPriority(motion, autoDelete, priority);
 }
 
@@ -550,6 +597,10 @@ void LAppModel::SetupTextures() {
 
         LAppTextureManager::TextureInfo *texture = LAppDelegate::GetInstance()->GetTextureManager()->CreateTextureFromPngFile(
                 texturePath.GetRawString());
+        if (texture == NULL) {
+            logError(CLASS_NAME, "Unable to load texture: %s", texturePath.GetRawString());
+            continue;
+        }
         const csmInt32 glTextueNumber = texture->id;
 
         //OpenGL

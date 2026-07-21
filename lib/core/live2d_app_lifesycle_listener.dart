@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:ui';
 
+import '../live2d.dart';
 import 'live2d_native_bridge.dart';
 
 class Live2DAppLifesycleListener {
@@ -9,17 +11,15 @@ class Live2DAppLifesycleListener {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     switch (state) {
       case AppLifecycleState.resumed:
-        //_bridge.nativeOnStart();
-        //Live2D.nativeView.setModelIndex(Live2D.nativeView.currentModelIndex, force: true);
+        if (Live2D.isInitialized) unawaited(_bridge.nativeOnStart());
         break;
       case AppLifecycleState.paused:
-        //_bridge.nativeOnPause();
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.hidden:
+        if (Live2D.isInitialized) unawaited(_bridge.nativeOnPause());
         break;
       case AppLifecycleState.detached:
-        _bridge.nativeOnStop();
-        _bridge.nativeOnDestroy();
-        break;
-      default:
+        unawaited(Live2D.onDisposeLive2DView());
         break;
     }
   }

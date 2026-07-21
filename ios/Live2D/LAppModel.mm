@@ -20,7 +20,7 @@
 #import "LAppDefine.h"
 #import "LAppPal.h"
 #import "LAppTextureManager.h"
-#import "AppDelegate.h"
+#import "FlutterLive2DDelegate.h"
 
 using namespace Live2D::Cubism::Framework;
 using namespace Live2D::Cubism::Framework::DefaultParameterId;
@@ -71,10 +71,13 @@ LAppModel::~LAppModel()
     ReleaseMotions();
     ReleaseExpressions();
 
-    for (csmInt32 i = 0; i < _modelSetting->GetMotionGroupCount(); i++)
+    if (_modelSetting)
     {
-        const csmChar* group = _modelSetting->GetMotionGroupName(i);
-        ReleaseMotionGroup(group);
+        for (csmInt32 i = 0; i < _modelSetting->GetMotionGroupCount(); i++)
+        {
+            const csmChar* group = _modelSetting->GetMotionGroupName(i);
+            ReleaseMotionGroup(group);
+        }
     }
     delete _modelSetting;
 }
@@ -88,10 +91,15 @@ void LAppModel::LoadAssets(const csmChar* dir, const csmChar* fileName)
         LAppPal::PrintLogLn("[APP]load model setting: %s", fileName);
     }
 
-    csmSizeInt size;
+    csmSizeInt size = 0;
     const csmString path = csmString(dir) + fileName;
 
     csmByte* buffer = CreateBuffer(path.GetRawString(), &size);
+    if (!buffer || size == 0)
+    {
+        LAppPal::PrintLogLn("Failed to read model setting: %s", path.GetRawString());
+        return;
+    }
     ICubismModelSetting* setting = new CubismModelSettingJson(buffer, size);
     DeleteBuffer(buffer, path.GetRawString());
 
@@ -329,6 +337,7 @@ void LAppModel::ReleaseExpressions()
 
 void LAppModel::Update()
 {
+    if (!_model || !_modelSetting) return;
     const csmFloat32 deltaTimeSeconds = LAppPal::GetDeltaTime();
     _userTimeSeconds += deltaTimeSeconds;
 
@@ -399,7 +408,7 @@ void LAppModel::Update()
     // リップシンクの設定
     if (_lipSync)
     {
-        csmFloat32 value = 0; // リアルタイムでリップシンクを行う場合、システムから音量を取得して0〜1の範囲で値を入力します。
+        csmFloat32 value = LAppDefine::LipSyncVolume;
 
         for (csmUint32 i = 0; i < _lipSyncIds.GetSize(); ++i)
         {
@@ -419,6 +428,10 @@ void LAppModel::Update()
 
 CubismMotionQueueEntryHandle LAppModel::StartMotion(const csmChar* group, csmInt32 no, csmInt32 priority, ACubismMotion::FinishedMotionCallback onFinishedMotionHandler, ACubismMotion::BeganMotionCallback onBeganMotionHandler)
 {
+    if (!_modelSetting || !group || no < 0 || no >= _modelSetting->GetMotionCount(group))
+    {
+        return InvalidMotionQueueEntryHandleValue;
+    }
     if (priority == PriorityForce)
     {
         _motionManager->SetReservePriority(priority);
@@ -447,6 +460,7 @@ CubismMotionQueueEntryHandle LAppModel::StartMotion(const csmChar* group, csmInt
         csmByte* buffer;
         csmSizeInt size;
         buffer = CreateBuffer(path.GetRawString(), &size);
+        if (!buffer || size == 0) return InvalidMotionQueueEntryHandleValue;
         motion = static_cast<CubismMotion*>(LoadMotion(buffer, size, NULL, onFinishedMotionHandler, onBeganMotionHandler, _modelSetting, group, no));
 
         if (motion)
@@ -475,12 +489,13 @@ CubismMotionQueueEntryHandle LAppModel::StartMotion(const csmChar* group, csmInt
     {
         LAppPal::PrintLogLn("[APP]start motion: [%s_%d]", group, no);
     }
+    if (!motion) return InvalidMotionQueueEntryHandleValue;
     return  _motionManager->StartMotionPriority(motion, autoDelete, priority);
 }
 
 CubismMotionQueueEntryHandle LAppModel::StartRandomMotion(const csmChar* group, csmInt32 priority, ACubismMotion::FinishedMotionCallback onFinishedMotionHandler, ACubismMotion::BeganMotionCallback onBeganMotionHandler)
 {
-    if (_modelSetting->GetMotionCount(group) == 0)
+    if (!_modelSetting || !group || _modelSetting->GetMotionCount(group) == 0)
     {
         return InvalidMotionQueueEntryHandleValue;
     }
@@ -516,6 +531,7 @@ void LAppModel::Draw(CubismMatrix44& matrix)
 
 csmBool LAppModel::HitTest(const csmChar* hitAreaName, csmFloat32 x, csmFloat32 y)
 {
+    if (!_modelSetting || !_model || !hitAreaName) return false;
     // 透明時は当たり判定なし。
     if (_opacity < 1)
     {
@@ -587,6 +603,7 @@ void LAppModel::ReloadRenderer()
 
 void LAppModel::SetupTextures()
 {
+    if (!_modelSetting || !GetRenderer<Rendering::CubismRenderer_OpenGLES2>()) return;
     for (csmInt32 modelTextureNumber = 0; modelTextureNumber < _modelSetting->GetTextureCount(); modelTextureNumber++)
     {
         // テクスチャ名が空文字だった場合はロード・バインド処理をスキップ
@@ -599,8 +616,9 @@ void LAppModel::SetupTextures()
         csmString texturePath = _modelSetting->GetTextureFileName(modelTextureNumber);
         texturePath = _modelHomeDir + texturePath;
 
-        AppDelegate *delegate = (AppDelegate *) [[UIApplication sharedApplication] delegate];
-        TextureInfo* texture = [[delegate getTextureManager] createTextureFromPngFile:texturePath.GetRawString()];
+        LAppTextureManager *textureManager = [[FlutterLive2DDelegate sharedInstance] getTextureManager];
+        TextureInfo* texture = [textureManager createTextureFromPngFile:texturePath.GetRawString()];
+        if (!texture) continue;
         csmInt32 glTextueNumber = texture->id;
 
         //OpenGL

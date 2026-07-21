@@ -14,12 +14,23 @@ class Live2DModel {
   });
 
   factory Live2DModel.fromAssetPath(String modelAssetPath, {int? index}) {
-    final pathParts = modelAssetPath.split("/");
+    final normalizedPath = modelAssetPath.replaceAll('\\', '/');
+    final pathParts =
+        normalizedPath.split('/').where((part) => part.isNotEmpty).toList();
+    if (pathParts.length < 2 || !pathParts.last.endsWith('.model3.json')) {
+      throw ArgumentError.value(
+        modelAssetPath,
+        'modelAssetPath',
+        'Expected a path ending in .model3.json',
+      );
+    }
     final fileName = pathParts.last;
-    final modelName = fileName.split(".").first; // example: Haru.model3.json -> Haru
-    final assetDir = pathParts.sublist(0, pathParts.length - 1).join("/");
+    final modelName =
+        fileName.substring(0, fileName.length - '.model3.json'.length);
+    final assetDir = pathParts.sublist(0, pathParts.length - 1).join('/');
 
     return Live2DModel(
+      index: index ?? -1,
       name: modelName,
       fileName: fileName,
       assetDir: assetDir,
@@ -53,6 +64,10 @@ class Live2DModel {
 
   @override
   int get hashCode {
-    return index.hashCode ^ name.hashCode ^ fileName.hashCode ^ assetDir.hashCode ^ nativePath.hashCode;
+    return index.hashCode ^
+        name.hashCode ^
+        fileName.hashCode ^
+        assetDir.hashCode ^
+        nativePath.hashCode;
   }
 }

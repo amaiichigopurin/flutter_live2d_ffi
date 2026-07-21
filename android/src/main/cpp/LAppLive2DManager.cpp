@@ -40,10 +40,6 @@ namespace {
         logInfo(CLASS_NAME, "Motion Finished: %x", self);
     }
 
-    int CompareCsmString(const void *a, const void *b) {
-        return strcmp(reinterpret_cast<const Csm::csmString *>(a)->GetRawString(),
-                      reinterpret_cast<const Csm::csmString *>(b)->GetRawString());
-    }
 }
 
 LAppLive2DManager *LAppLive2DManager::GetInstance() {
@@ -112,27 +108,39 @@ void LAppLive2DManager::ReleaseAllModel() {
 
 // Flutter용으로 교체된 함수
 void LAppLive2DManager::SetModelList(const char *modelListStr, int modelToDisplay) {
+    if (modelListStr == nullptr || modelListStr[0] == '\0') {
+        logError(CLASS_NAME, "SetModelList requires at least one model");
+        return;
+    }
 
-    // 밸류 저장
-    ModelListStr = strdup(modelListStr);
-
+    ModelListStr = modelListStr;
     _modelPaths.Clear();
 
-    if (modelListStr) {
-        std::string models(modelListStr);
-        size_t pos = 0;
-        std::string token;
-        while ((pos = models.find(";")) != std::string::npos) {
-            // 무슨 모델을 로딩하고있는지 로깅
-            logInfo(CLASS_NAME, "SetModelList: Loading model: %s", models.substr(0, pos).c_str());
-
-            token = models.substr(0, pos);
+    std::string models(modelListStr);
+    size_t start = 0;
+    while (start <= models.length()) {
+        const size_t separator = models.find(';', start);
+        const size_t end = separator == std::string::npos ? models.length() : separator;
+        const std::string token = models.substr(start, end - start);
+        if (!token.empty()) {
+            logInfo(CLASS_NAME, "SetModelList: model: %s", token.c_str());
             _modelPaths.PushBack(token);
-            models.erase(0, pos + 1);
         }
-        // 무슨 모델을 로딩하고있는지 로깅
-        logInfo(CLASS_NAME, "SetModelList: Loading model: %s", models.c_str());
-        _modelPaths.PushBack(models);
+        if (separator == std::string::npos) {
+            break;
+        }
+        start = separator + 1;
+    }
+
+    if (_modelPaths.GetSize() == 0) {
+        logError(CLASS_NAME, "SetModelList did not contain a valid model name");
+        return;
+    }
+    if (modelToDisplay < 0
+        || static_cast<size_t>(modelToDisplay) >= _modelPaths.GetSize()) {
+        logError(CLASS_NAME, "Model index %d is outside [0, %d)",
+                 modelToDisplay, _modelPaths.GetSize());
+        return;
     }
 
     SetUpModel();
@@ -152,7 +160,6 @@ void LAppLive2DManager::SetUpModel() {
         _modelDir.PushBack(_modelPaths[i].c_str());
     }
 
-    qsort(_modelDir.GetPtr(), _modelDir.GetSize(), sizeof(csmString), CompareCsmString);
 }
 
 // Flutter용 코드 교체 끝
@@ -268,13 +275,18 @@ void LAppLive2DManager::OnUpdate() const {
 
 
 void LAppLive2DManager::SetModelIndex(Csm::csmInt32 index) {
-    // 추가 시작
     if (IsLoadingModel || IsLoadingAssets) {
         logWarning(CLASS_NAME, "Model is still loading. Please wait.");
         return;
     }
+    if (index < 0 || static_cast<csmUint32>(index) >= _modelDir.GetSize()) {
+        logError(CLASS_NAME, "Invalid model index: %d (model count: %d)",
+                 index, _modelDir.GetSize());
+        return;
+    }
 
-    callJavaMethodFromNative("onModelLoadStart"); // Ensure thread safety
+    IsLoadingModel = true;
+    callJavaMethodFromNative("onModelLoadStart");
 
     logInfo(CLASS_NAME, "model index: %d", index);
 
@@ -287,12 +299,18 @@ void LAppLive2DManager::SetModelIndex(Csm::csmInt32 index) {
     csmString modelJsonName(_modelDir[index]);
     modelJsonName += ".model3.json";
 
+    LAppModel *newModel = new LAppModel();
+    newModel->LoadAssets(modelPath.GetRawString(), modelJsonName.GetRawString());
+    if (newModel->GetModel() == NULL) {
+        logError(CLASS_NAME, "Failed to load model at index %d", index);
+        delete newModel;
+        IsLoadingModel = false;
+        callJavaMethodFromNative("onModelLoadError");
+        return;
+    }
+
     ReleaseAllModel();
-
-    IsLoadingModel = true; // Set the flag *before* any resource operations
-
-    _models.PushBack(new LAppModel());
-    _models[0]->LoadAssets(modelPath.GetRawString(), modelJsonName.GetRawString());
+    _models.PushBack(newModel);
 
     /*
      * モデル半透明表示を行うサンプルを提示する。

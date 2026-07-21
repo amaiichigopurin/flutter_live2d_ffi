@@ -1,107 +1,44 @@
-/**
- * Copyright(c) Live2D Inc. All rights reserved.
- *
- * Use of this source code is governed by the Live2D Open Software license
- * that can be found at https://www.live2d.com/eula/live2d-open-software-license-agreement_en.html.
- */
-
 #ifndef LAppLive2DManager_h
 #define LAppLive2DManager_h
 
-#import <CubismFramework.hpp>
 #import <Foundation/Foundation.h>
+#import <CubismFramework.hpp>
 #import <Math/CubismMatrix44.hpp>
 #import <Type/csmVector.hpp>
-#import <Type/csmString.hpp>
 #import "LAppModel.h"
 
-@interface LAppLive2DManager : NSObject
+@interface LAppLive2DManager : NSObject {
+@private
+    Csm::CubismMatrix44 *_viewMatrix;
+    Csm::csmVector<LAppModel *> _models;
+    Csm::csmInt32 _sceneIndex;
+}
 
-@property (nonatomic) Csm::CubismMatrix44 *viewMatrix; //モデル描画に用いるView行列
-@property (nonatomic) Csm::csmVector<LAppModel*> models; //モデルインスタンスのコンテナ
-@property (nonatomic) Csm::csmInt32 sceneIndex; //表示するシーンのインデックス値
+@property(nonatomic, readonly) Csm::csmInt32 sceneIndex;
 
-@property (nonatomic) Csm::csmVector<Csm::csmString> modelDir; ///< モデルディレクトリ名のコンテナ
-
-/**
- * @brief クラスのインスタンスを返す。
- *        インスタンスが生成されていない場合は内部でインスタンスを生成する。
- */
-+ (LAppLive2DManager*)getInstance;
-
-/**
- * @brief クラスのインスタンスを解放する。
- */
++ (LAppLive2DManager *)getInstance;
 + (void)releaseInstance;
 
-/**
- * @brief 現在のシーンで保持しているモデルを返す。
- *
- * @param[in] no モデルリストのインデックス値
- * @return モデルのインスタンスを返す。インデックス値が範囲外の場合はNULLを返す。
- */
-- (LAppModel*)getModel:(Csm::csmUint32)no;
-
-// Flutter에서 모델을 로드하기 위해 내가 추가한 함수
-- (void)loadModel:(NSString*)modelPath;
-// 추가 끝
-
-/**
- * @breif 現在のシーンで保持している全てのモデルを解放する
- */
+- (LAppModel *)getModel:(Csm::csmUint32)index;
 - (void)releaseAllModel;
-
-/**
- * @brief Resources フォルダにあるモデルフォルダ名をセットする
- */
-- (void)setUpModel;
-
-/**
- * @brief   画面をドラッグしたときの処理
- *
- * @param[in]   x   画面のX座標
- * @param[in]   y   画面のY座標
- */
+- (BOOL)configureModelNames:(NSArray<NSString *> *)modelNames
+             nativeTempDir:(NSString *)nativeTempDir
+              initialIndex:(NSInteger)initialIndex
+                     error:(NSError * _Nullable * _Nullable)error;
+- (BOOL)setModelIndex:(NSInteger)index error:(NSError * _Nullable * _Nullable)error;
+- (BOOL)startMotion:(NSString *)group index:(NSInteger)index priority:(NSInteger)priority;
+- (BOOL)startRandomMotion:(NSString *)group priority:(NSInteger)priority;
+- (BOOL)setExpression:(NSString *)expressionId;
+- (void)setRandomExpression;
+- (void)setLipSyncVolume:(float)volume;
+- (void)setScale:(float)scale;
+- (void)setOffsetX:(float)x y:(float)y;
 - (void)onDrag:(Csm::csmFloat32)x floatY:(Csm::csmFloat32)y;
-
-/**
- * @brief   画面をタップしたときの処理
- *
- * @param[in]   x   画面のX座標
- * @param[in]   y   画面のY座標
- */
-- (void)onTap:(Csm::csmFloat32)x floatY:(Csm::csmFloat32)y;
-
-/**
- * @brief   画面を更新するときの処理
- *          モデルの更新処理および描画処理を行う
- */
+- (NSInteger)onTap:(Csm::csmFloat32)x floatY:(Csm::csmFloat32)y;
 - (void)onUpdate;
-
-/**
- * @brief   次のシーンに切り替える
- *          サンプルアプリケーションではモデルセットの切り替えを行う。
- */
-- (void)nextScene;
-
-/**
- * @brief   シーンを切り替える
- *           サンプルアプリケーションではモデルセットの切り替えを行う。
- */
-- (void)changeScene:(Csm::csmInt32)index;
-
-/**
- * @brief   モデル個数を得る
- * @return  所持モデル個数
- */
 - (Csm::csmUint32)GetModelNum;
-
-/**
- * @brief   viewMatrixをセットする
- */
-- (void)SetViewMatrix:(Csm::CubismMatrix44*)m;
+- (void)SetViewMatrix:(Csm::CubismMatrix44 *)matrix;
 
 @end
 
-
-#endif /* LAppLive2DManager_h */
+#endif

@@ -2,9 +2,6 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-// ignore: constant_identifier_names
-const int INT32_MAX = 2147483647;
-
 class WavFileInfo {
   String fileName = "";
   int numberOfChannels = 0;
@@ -33,13 +30,18 @@ class ByteReader {
   }
 
   int get24LittleEndian() {
-    int ret = (fileBytes![readOffset + 2] << 16) | (fileBytes![readOffset + 1] << 8) | fileBytes![readOffset];
+    int ret = (fileBytes![readOffset + 2] << 16) |
+        (fileBytes![readOffset + 1] << 8) |
+        fileBytes![readOffset];
     readOffset += 3;
     return ret;
   }
 
   int get32LittleEndian() {
-    int ret = (fileBytes![readOffset + 3] << 24) | (fileBytes![readOffset + 2] << 16) | (fileBytes![readOffset + 1] << 8) | fileBytes![readOffset];
+    int ret = (fileBytes![readOffset + 3] << 24) |
+        (fileBytes![readOffset + 2] << 16) |
+        (fileBytes![readOffset + 1] << 8) |
+        fileBytes![readOffset];
     readOffset += 4;
     return ret;
   }
@@ -47,7 +49,8 @@ class ByteReader {
   bool getCheckSignature(String reference) {
     if (reference.length != 4) return false;
     if (readOffset + 4 > fileSize) return false;
-    String signature = String.fromCharCodes(fileBytes!.sublist(readOffset, readOffset + 4));
+    String signature =
+        String.fromCharCodes(fileBytes!.sublist(readOffset, readOffset + 4));
     readOffset += 4;
     return signature == reference;
   }
@@ -87,7 +90,12 @@ class WavFileHandler {
         rms += pcm * pcm;
       }
     }
-    int totalSamples = wavFileInfo.numberOfChannels * (goalOffset - _sampleOffset);
+    int totalSamples =
+        wavFileInfo.numberOfChannels * (goalOffset - _sampleOffset);
+    if (totalSamples <= 0) {
+      _lastRms = 0.0;
+      return true;
+    }
     rms = sqrt(rms / totalSamples);
 
     _lastRms = rms;
@@ -143,46 +151,32 @@ class WavFileHandler {
 
   /// Static helper to normalize a PCM sample given [bitsPerSample],
   /// [data] and its [dataSize].
-  static double normalizePcmSample(int bitsPerSample, Uint8List data, int dataSize) {
-    int pcm32;
+  static double normalizePcmSample(
+      int bitsPerSample, Uint8List data, int dataSize) {
+    if (dataSize < 0 || dataSize > data.length) {
+      throw RangeError.range(dataSize, 0, data.length, 'dataSize');
+    }
+    final bytes = ByteData.sublistView(data, 0, dataSize);
     switch (bitsPerSample) {
       case 8:
-        if (dataSize >= 1) {
-          int ret = data[0];
-          pcm32 = (ret - 128) << 24;
-        } else {
-          pcm32 = 0;
-        }
-        break;
+        if (dataSize < 1) return 0.0;
+        return ((data[0] - 128) / 128.0).clamp(-1.0, 1.0);
       case 16:
-        if (dataSize >= 2) {
-          int ret = (data[1] << 8) | data[0];
-          pcm32 = ret << 16;
-        } else {
-          pcm32 = 0;
-        }
-        break;
+        if (dataSize < 2) return 0.0;
+        return (bytes.getInt16(0, Endian.little) / 32768.0).clamp(-1.0, 1.0);
       case 24:
-        if (dataSize >= 3) {
-          int ret = (data[2] << 16) | (data[1] << 8) | data[0];
-          pcm32 = ret << 8;
-        } else {
-          pcm32 = 0;
-        }
-        break;
+        if (dataSize < 3) return 0.0;
+        var sample = data[0] | (data[1] << 8) | (data[2] << 16);
+        if ((sample & 0x800000) != 0) sample -= 0x1000000;
+        return (sample / 8388608.0).clamp(-1.0, 1.0);
       case 32:
-        if (dataSize >= 4) {
-          int ret = (data[3] << 24) | (data[2] << 16) | (data[1] << 8) | data[0];
-          pcm32 = ret;
-        } else {
-          pcm32 = 0;
-        }
-        break;
+        if (dataSize < 4) return 0.0;
+        return (bytes.getInt32(0, Endian.little) / 2147483648.0)
+            .clamp(-1.0, 1.0);
       default:
-        pcm32 = 0;
-        break;
+        throw ArgumentError.value(bitsPerSample, 'bitsPerSample',
+            'Supported values are 8, 16, 24, and 32');
     }
-    return pcm32.toDouble() / INT32_MAX;
   }
 
   /// Returns the RMS value computed at a specific [timeInSeconds].
@@ -196,8 +190,14 @@ class WavFileHandler {
     }
     double rms = 0.0;
     int samplesCount = wavFileInfo.samplingRate ~/ 10;
+    final sampleEnd = min(
+      sampleStart + samplesCount,
+      wavFileInfo.samplesPerChannel,
+    );
+    samplesCount = sampleEnd - sampleStart;
+    if (samplesCount <= 0) return 0.0;
     for (int channel = 0; channel < wavFileInfo.numberOfChannels; channel++) {
-      for (int sample = sampleStart; sample < sampleStart + samplesCount; sample++) {
+      for (int sample = sampleStart; sample < sampleEnd; sample++) {
         double pcm = _pcmData![channel][sample];
         rms += pcm * pcm;
       }
@@ -210,7 +210,9 @@ class WavFileHandler {
   bool loadWavFile(String filePath) {
     // Reset any previously loaded data.
     _rawData = null;
+    _rawDataSize = 0;
     _pcmData = null;
+    wavFileInfo = WavFileInfo();
 
     // Load file as bytes.
     Uint8List fileBytes;
@@ -219,115 +221,107 @@ class WavFileHandler {
     } catch (e) {
       return false;
     }
-    _byteReader.fileBytes = fileBytes;
-    _byteReader.fileSize = fileBytes.length;
-    _byteReader.readOffset = 0;
-
-    if (_byteReader.fileBytes == null || _byteReader.fileSize < 4) {
+    if (fileBytes.length < 12) {
       return false;
     }
+    final bytes = ByteData.sublistView(fileBytes);
+    String signature(int offset) =>
+        String.fromCharCodes(fileBytes.sublist(offset, offset + 4));
+    if (signature(0) != 'RIFF' || signature(8) != 'WAVE') return false;
 
-    wavFileInfo.fileName = filePath;
+    WavFileInfo? parsedInfo;
+    int? dataOffset;
+    int? dataSize;
+    var offset = 12;
+    while (offset + 8 <= fileBytes.length) {
+      final chunkId = signature(offset);
+      final chunkSize = bytes.getUint32(offset + 4, Endian.little);
+      final chunkDataOffset = offset + 8;
+      if (chunkDataOffset + chunkSize > fileBytes.length) return false;
 
-    bool ret = false;
-    do {
-      // Check for "RIFF" signature.
-      if (!_byteReader.getCheckSignature("RIFF")) {
-        ret = false;
-        break;
-      }
-      // Skip file size (4 bytes).
-      _byteReader.get32LittleEndian();
-      // Check for "WAVE" signature.
-      if (!_byteReader.getCheckSignature("WAVE")) {
-        ret = false;
-        break;
-      }
-      // Check for "fmt " signature.
-      if (!_byteReader.getCheckSignature("fmt ")) {
-        ret = false;
-        break;
-      }
-      // Read fmt chunk size.
-      int fmtChunkSize = _byteReader.get32LittleEndian();
-      // Format ID must be 1 for PCM.
-      if (_byteReader.get16LittleEndian() != 1) {
-        ret = false;
-        break;
-      }
-      // Number of channels.
-      wavFileInfo.numberOfChannels = _byteReader.get16LittleEndian();
-      // Sampling rate.
-      wavFileInfo.samplingRate = _byteReader.get32LittleEndian();
-      // Average bytes per second.
-      wavFileInfo.avgBytesPerSec = _byteReader.get32LittleEndian();
-      // Block align.
-      wavFileInfo.blockAlign = _byteReader.get16LittleEndian();
-      // Bits per sample.
-      wavFileInfo.bitsPerSample = _byteReader.get16LittleEndian();
-      // Skip any extra fmt bytes.
-      if (fmtChunkSize > 16) {
-        _byteReader.readOffset += (fmtChunkSize - 16);
-      }
-      // Skip chunks until the "data" chunk is found.
-      while (!_byteReader.getCheckSignature("data") && _byteReader.readOffset < _byteReader.fileSize) {
-        int skip = _byteReader.get32LittleEndian();
-        _byteReader.readOffset += skip;
-      }
-      if (_byteReader.readOffset >= _byteReader.fileSize) {
-        ret = false;
-        break;
-      }
-      // Read data chunk size.
-      int dataChunkSize = _byteReader.get32LittleEndian();
-      wavFileInfo.samplesPerChannel = (dataChunkSize * 8) ~/ (wavFileInfo.bitsPerSample * wavFileInfo.numberOfChannels);
+      if (chunkId == 'fmt ') {
+        if (chunkSize < 16) return false;
+        final audioFormat = bytes.getUint16(chunkDataOffset, Endian.little);
+        if (audioFormat != 1) return false;
 
-      // Allocate the raw data buffer.
-      _rawDataSize = wavFileInfo.blockAlign * wavFileInfo.samplesPerChannel;
-      _rawData = Uint8List(_rawDataSize);
-
-      // Allocate PCM data (one list per channel).
-      _pcmData = List.generate(wavFileInfo.numberOfChannels, (_) => List.filled(wavFileInfo.samplesPerChannel, 0.0));
-
-      int rawPos = 0;
-      for (int sampleCount = 0; sampleCount < wavFileInfo.samplesPerChannel; sampleCount++) {
-        for (int channelCount = 0; channelCount < wavFileInfo.numberOfChannels; channelCount++) {
-          int bytesPerSample = wavFileInfo.bitsPerSample ~/ 8;
-          for (int byteCount = 0; byteCount < bytesPerSample; byteCount++) {
-            _rawData![rawPos++] = _byteReader.fileBytes![_byteReader.readOffset + byteCount];
-          }
-          // Get the normalized sample.
-          _pcmData![channelCount][sampleCount] = getPcmSample();
+        final info = WavFileInfo()
+          ..fileName = filePath
+          ..numberOfChannels =
+              bytes.getUint16(chunkDataOffset + 2, Endian.little)
+          ..samplingRate = bytes.getUint32(chunkDataOffset + 4, Endian.little)
+          ..avgBytesPerSec = bytes.getUint32(chunkDataOffset + 8, Endian.little)
+          ..blockAlign = bytes.getUint16(chunkDataOffset + 12, Endian.little)
+          ..bitsPerSample =
+              bytes.getUint16(chunkDataOffset + 14, Endian.little);
+        final bytesPerSample = info.bitsPerSample ~/ 8;
+        if (info.numberOfChannels <= 0 ||
+            info.samplingRate <= 0 ||
+            !const {8, 16, 24, 32}.contains(info.bitsPerSample) ||
+            info.blockAlign != info.numberOfChannels * bytesPerSample) {
+          return false;
         }
+        parsedInfo = info;
+      } else if (chunkId == 'data') {
+        dataOffset = chunkDataOffset;
+        dataSize = chunkSize;
       }
-      ret = true;
-    } while (false);
 
-    // Clear the byte reader’s file bytes.
-    _byteReader.fileBytes = null;
-    _byteReader.fileSize = 0;
+      offset = chunkDataOffset + chunkSize + (chunkSize.isOdd ? 1 : 0);
+    }
 
-    return ret;
+    if (parsedInfo == null || dataOffset == null || dataSize == null) {
+      return false;
+    }
+    final info = parsedInfo;
+    final usableDataSize = dataSize - (dataSize % info.blockAlign);
+    if (usableDataSize <= 0) return false;
+
+    info.samplesPerChannel = usableDataSize ~/ info.blockAlign;
+    wavFileInfo = info;
+    _rawData = Uint8List.fromList(
+        fileBytes.sublist(dataOffset, dataOffset + usableDataSize));
+    _rawDataSize = usableDataSize;
+    _pcmData = List.generate(
+      info.numberOfChannels,
+      (_) => List<double>.filled(info.samplesPerChannel, 0.0),
+    );
+
+    final bytesPerSample = info.bitsPerSample ~/ 8;
+    for (var sample = 0; sample < info.samplesPerChannel; sample++) {
+      for (var channel = 0; channel < info.numberOfChannels; channel++) {
+        final sampleOffset =
+            sample * info.blockAlign + channel * bytesPerSample;
+        final sampleBytes = Uint8List.sublistView(
+          _rawData!,
+          sampleOffset,
+          sampleOffset + bytesPerSample,
+        );
+        _pcmData![channel][sample] = normalizePcmSample(
+          info.bitsPerSample,
+          sampleBytes,
+          bytesPerSample,
+        );
+      }
+    }
+    return true;
   }
 
   /// Reads one PCM sample from the byte stream and normalizes it.
   double getPcmSample() {
-    int pcm32;
-    switch (wavFileInfo.bitsPerSample) {
-      case 8:
-        pcm32 = _byteReader.get8() - 128;
-        pcm32 = pcm32 << 24;
-        break;
-      case 16:
-        pcm32 = _byteReader.get16LittleEndian() << 16;
-        break;
-      case 24:
-        pcm32 = _byteReader.get24LittleEndian() << 8;
-        break;
-      default:
-        pcm32 = 0;
-        break;
+    final bytesPerSample = wavFileInfo.bitsPerSample ~/ 8;
+    final fileBytes = _byteReader.fileBytes;
+    if (fileBytes == null ||
+        bytesPerSample <= 0 ||
+        _byteReader.readOffset + bytesPerSample > fileBytes.length) {
+      return 0.0;
     }
-    return pcm32.toDouble() / INT32_MAX;
+    final sample = Uint8List.sublistView(
+      fileBytes,
+      _byteReader.readOffset,
+      _byteReader.readOffset + bytesPerSample,
+    );
+    _byteReader.readOffset += bytesPerSample;
+    return normalizePcmSample(
+        wavFileInfo.bitsPerSample, sample, bytesPerSample);
   }
 }

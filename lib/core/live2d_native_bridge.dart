@@ -58,7 +58,8 @@ class Live2DNativeBridge {
     throw UnimplementedError();
   }
 
-  Future<void> nativeStartMotion(String motionGroup, int motionIndex, int priority) {
+  Future<void> nativeStartMotion(
+      String motionGroup, int motionIndex, int priority) {
     throw UnimplementedError();
   }
 
@@ -96,40 +97,202 @@ class Live2DNativeBridge {
   }
 }
 
-/// 안드로이드: FFI 사용 (네이티브 C++ .so 직접 호출)
-/// [Live2DAndroidBridge]에서 [FlutterBridgeC.h]을 통해 C++ 코드 호출
-/// [Live2D.dart] -> [Live2DAndroidBridge.dart] -[FFI]-> [FlutterBridgeC.h] -> [FlutterBridgeC.cpp]
+/// Android commands are serialized through the plugin MethodChannel and then
+/// executed on the EGL render thread through JNI.
 class Live2DAndroidBridge implements Live2DNativeBridge {
-  static final Live2DAndroidBridge _instance = Live2DAndroidBridge._internal();
-  factory Live2DAndroidBridge() => _instance;
+  const Live2DAndroidBridge();
 
-  Live2DAndroidBridge._internal() {
-    _nativeOnInit = _liblive2d.lookupFunction<Void Function(Pointer<Utf8>, Double, Double, Double, Int32, Int32, Int32, Int32),
-        void Function(Pointer<Utf8>, double, double, double, int, int, int, int)>("nativeOnInit");
-    _nativeSetScale = _liblive2d.lookupFunction<Void Function(Double), void Function(double)>("nativeSetScale");
-    _nativeSetOffset = _liblive2d.lookupFunction<Void Function(Double, Double), void Function(double, double)>("nativeSetOffset");
-    _nativeOnStart = _liblive2d.lookupFunction<Void Function(), void Function()>("nativeOnStart");
-    _nativeOnPause = _liblive2d.lookupFunction<Void Function(), void Function()>("nativeOnPause");
-    _nativeOnStop = _liblive2d.lookupFunction<Void Function(), void Function()>("nativeOnStop");
-    _nativeOnDestroy = _liblive2d.lookupFunction<Void Function(), void Function()>("nativeOnDestroy");
-    _nativeSetModelList = _liblive2d.lookupFunction<Void Function(Pointer<Utf8>, Int32), void Function(Pointer<Utf8>, int)>("nativeSetModelList");
-    _nativeSetModelIndex = _liblive2d.lookupFunction<Void Function(Int32), void Function(int)>("nativeSetModelIndex");
-    _nativeStartMotion = _liblive2d.lookupFunction<Void Function(Pointer<Utf8>, Int32, Int32), void Function(Pointer<Utf8>, int, int)>("nativeStartMotion");
-    _nativeStartRandomMotion = _liblive2d.lookupFunction<Void Function(Pointer<Utf8>, Int32), void Function(Pointer<Utf8>, int)>("nativeStartRandomMotion");
-    _nativeSetExpression = _liblive2d.lookupFunction<Void Function(Pointer<Utf8>), void Function(Pointer<Utf8>)>("nativeSetExpression");
-    _nativeSetRandomExpression = _liblive2d.lookupFunction<Void Function(Pointer<Utf8>), void Function(Pointer<Utf8>)>("nativeSetRandomExpression");
-    _nativeSetLipSyncVolume = _liblive2d.lookupFunction<Void Function(Double), void Function(double)>("nativeSetLipSyncVolume");
-    _nativeOnTouchesBegan = _liblive2d.lookupFunction<Void Function(Double, Double), void Function(double, double)>("nativeOnTouchesBegan");
-    _nativeOnTouchesEnded = _liblive2d.lookupFunction<Void Function(Double, Double), void Function(double, double)>("nativeOnTouchesEnded");
-    _nativeOnTouchesMoved = _liblive2d.lookupFunction<Void Function(Double, Double), void Function(double, double)>("nativeOnTouchesMoved");
-    _nativeOnTouch = _liblive2d.lookupFunction<Void Function(Double, Double), void Function(double, double)>("nativeOnTouch");
+  Future<void> _invoke(String method, [Map<String, Object?>? arguments]) {
+    return Live2D.channel.invokeMethod<void>(method, arguments);
+  }
+
+  @override
+  Future<void> nativeOnInit(
+    String nativeTempDir,
+    double scale,
+    Offset offset,
+    bool enableHeadTap,
+    bool enableBodyTap,
+    bool enableDebugLog,
+    bool enableDebugTouchLog,
+  ) {
+    return _invoke('nativeOnInit', {
+      'nativeTempDir': nativeTempDir,
+      'scale': scale,
+      'offsetX': offset.dx,
+      'offsetY': offset.dy,
+      'enableHeadTap': enableHeadTap,
+      'enableBodyTap': enableBodyTap,
+      'enableDebugLog': enableDebugLog,
+      'enableDebugTouchLog': enableDebugTouchLog,
+    });
+  }
+
+  @override
+  Future<void> nativeSetScale(double scale) =>
+      _invoke('nativeSetScale', {'scale': scale});
+
+  @override
+  Future<void> nativeSetOffset(Offset offset) => _invoke('nativeSetOffset', {
+        'offsetX': offset.dx,
+        'offsetY': offset.dy,
+      });
+
+  @override
+  Future<void> nativeSetSurfaceSize(int width, int height) =>
+      _invoke('nativeSetSurfaceSize', {
+        'width': width,
+        'height': height,
+      });
+
+  @override
+  Future<void> nativeOnStart() => _invoke('nativeOnStart');
+
+  @override
+  Future<void> nativeOnPause() => _invoke('nativeOnPause');
+
+  @override
+  Future<void> nativeOnStop() => _invoke('nativeOnStop');
+
+  @override
+  Future<void> nativeOnDestroy() => _invoke('nativeOnDestroy');
+
+  @override
+  Future<void> nativeSetModelList(String modelList, int modelToDisplay) =>
+      _invoke('nativeSetModelList', {
+        'modelList': modelList,
+        'modelToDisplay': modelToDisplay,
+      });
+
+  @override
+  Future<void> nativeSetModelIndex(int modelIndex) =>
+      _invoke('nativeSetModelIndex', {'modelIndex': modelIndex});
+
+  @override
+  Future<void> nativeStartMotion(
+          String motionGroup, int motionIndex, int priority) =>
+      _invoke('nativeStartMotion', {
+        'motionGroup': motionGroup,
+        'motionIndex': motionIndex,
+        'priority': priority,
+      });
+
+  @override
+  Future<void> nativeStartRandomMotion(String motionGroup, int priority) =>
+      _invoke('nativeStartRandomMotion', {
+        'motionGroup': motionGroup,
+        'priority': priority,
+      });
+
+  @override
+  Future<void> nativeSetExpression(String expressionId) =>
+      _invoke('nativeSetExpression', {'expressionId': expressionId});
+
+  @override
+  Future<void> nativeSetRandomExpression() =>
+      _invoke('nativeSetRandomExpression');
+
+  @override
+  Future<void> nativeSetLipSyncVolume(double volume) =>
+      _invoke('nativeSetLipSyncVolume', {'volume': volume});
+
+  @override
+  Future<void> nativeOnTouchesBegan(double pointX, double pointY) =>
+      _invoke('nativeOnTouchesBegan', {
+        'pointX': pointX,
+        'pointY': pointY,
+      });
+
+  @override
+  Future<void> nativeOnTouchesEnded(double pointX, double pointY) =>
+      _invoke('nativeOnTouchesEnded', {
+        'pointX': pointX,
+        'pointY': pointY,
+      });
+
+  @override
+  Future<void> nativeOnTouchesMoved(double pointX, double pointY) =>
+      _invoke('nativeOnTouchesMoved', {
+        'pointX': pointX,
+        'pointY': pointY,
+      });
+
+  @override
+  Future<void> nativeOnTouch(double pointX, double pointY) =>
+      _invoke('nativeOnTouch', {
+        'pointX': pointX,
+        'pointY': pointY,
+      });
+}
+
+/// Kept temporarily as an ABI compatibility reference while downstream users
+/// migrate to the serialized Android channel bridge above.
+// ignore: unused_element
+class _LegacyLive2DAndroidFfiBridge implements Live2DNativeBridge {
+  static final _LegacyLive2DAndroidFfiBridge _instance =
+      _LegacyLive2DAndroidFfiBridge._internal();
+  factory _LegacyLive2DAndroidFfiBridge() => _instance;
+
+  _LegacyLive2DAndroidFfiBridge._internal() {
+    _nativeOnInit = _liblive2d.lookupFunction<
+        Void Function(
+            Pointer<Utf8>, Double, Double, Double, Int32, Int32, Int32, Int32),
+        void Function(Pointer<Utf8>, double, double, double, int, int, int,
+            int)>("nativeOnInit");
+    _nativeSetScale =
+        _liblive2d.lookupFunction<Void Function(Double), void Function(double)>(
+            "nativeSetScale");
+    _nativeSetOffset = _liblive2d.lookupFunction<Void Function(Double, Double),
+        void Function(double, double)>("nativeSetOffset");
+    _nativeOnStart = _liblive2d
+        .lookupFunction<Void Function(), void Function()>("nativeOnStart");
+    _nativeOnPause = _liblive2d
+        .lookupFunction<Void Function(), void Function()>("nativeOnPause");
+    _nativeOnStop = _liblive2d
+        .lookupFunction<Void Function(), void Function()>("nativeOnStop");
+    _nativeOnDestroy = _liblive2d
+        .lookupFunction<Void Function(), void Function()>("nativeOnDestroy");
+    _nativeSetModelList = _liblive2d.lookupFunction<
+        Void Function(Pointer<Utf8>, Int32),
+        void Function(Pointer<Utf8>, int)>("nativeSetModelList");
+    _nativeSetModelIndex =
+        _liblive2d.lookupFunction<Void Function(Int32), void Function(int)>(
+            "nativeSetModelIndex");
+    _nativeStartMotion = _liblive2d.lookupFunction<
+        Void Function(Pointer<Utf8>, Int32, Int32),
+        void Function(Pointer<Utf8>, int, int)>("nativeStartMotion");
+    _nativeStartRandomMotion = _liblive2d.lookupFunction<
+        Void Function(Pointer<Utf8>, Int32),
+        void Function(Pointer<Utf8>, int)>("nativeStartRandomMotion");
+    _nativeSetExpression = _liblive2d.lookupFunction<
+        Void Function(Pointer<Utf8>),
+        void Function(Pointer<Utf8>)>("nativeSetExpression");
+    _nativeSetRandomExpression =
+        _liblive2d.lookupFunction<Void Function(), void Function()>(
+            "nativeSetRandomExpression");
+    _nativeSetLipSyncVolume =
+        _liblive2d.lookupFunction<Void Function(Double), void Function(double)>(
+            "nativeSetLipSyncVolume");
+    _nativeOnTouchesBegan = _liblive2d.lookupFunction<
+        Void Function(Double, Double),
+        void Function(double, double)>("nativeOnTouchesBegan");
+    _nativeOnTouchesEnded = _liblive2d.lookupFunction<
+        Void Function(Double, Double),
+        void Function(double, double)>("nativeOnTouchesEnded");
+    _nativeOnTouchesMoved = _liblive2d.lookupFunction<
+        Void Function(Double, Double),
+        void Function(double, double)>("nativeOnTouchesMoved");
+    _nativeOnTouch = _liblive2d.lookupFunction<Void Function(Double, Double),
+        void Function(double, double)>("nativeOnTouch");
   }
 
   // 'live2d'라는 라이브러리이지만 자동으로 이름이 'liblive2d.so'로 바뀐다.
-  static DynamicLibrary get _liblive2d => _liblive2dInstance ??= DynamicLibrary.open("liblive2d.so");
+  static DynamicLibrary get _liblive2d =>
+      _liblive2dInstance ??= DynamicLibrary.open("liblive2d.so");
   static DynamicLibrary? _liblive2dInstance;
 
-  late final void Function(Pointer<Utf8>, double, double, double, int, int, int, int)? _nativeOnInit;
+  late final void Function(
+      Pointer<Utf8>, double, double, double, int, int, int, int)? _nativeOnInit;
   late final void Function(double)? _nativeSetScale;
   late final void Function(double, double)? _nativeSetOffset;
   late final void Function()? _nativeOnStart;
@@ -141,7 +304,7 @@ class Live2DAndroidBridge implements Live2DNativeBridge {
   late final void Function(Pointer<Utf8>, int, int)? _nativeStartMotion;
   late final void Function(Pointer<Utf8>, int)? _nativeStartRandomMotion;
   late final void Function(Pointer<Utf8>)? _nativeSetExpression;
-  late final void Function(Pointer<Utf8>)? _nativeSetRandomExpression;
+  late final void Function()? _nativeSetRandomExpression;
   late final void Function(double)? _nativeSetLipSyncVolume;
   late final void Function(double, double)? _nativeOnTouchesBegan;
   late final void Function(double, double)? _nativeOnTouchesEnded;
@@ -225,7 +388,8 @@ class Live2DAndroidBridge implements Live2DNativeBridge {
   }
 
   @override
-  Future<void> nativeStartMotion(String motionGroup, int motionIndex, int priority) async {
+  Future<void> nativeStartMotion(
+      String motionGroup, int motionIndex, int priority) async {
     final ptr = motionGroup.toNativeUtf8();
     _nativeStartMotion?.call(ptr, motionIndex, priority);
     calloc.free(ptr);
@@ -247,7 +411,7 @@ class Live2DAndroidBridge implements Live2DNativeBridge {
 
   @override
   Future<void> nativeSetRandomExpression() async {
-    _nativeSetRandomExpression?.call(nullptr);
+    _nativeSetRandomExpression?.call();
   }
 
   @override
@@ -364,7 +528,8 @@ class Live2DiOSBridge implements Live2DNativeBridge {
   }
 
   @override
-  Future<void> nativeStartMotion(String motionGroup, int motionIndex, int priority) {
+  Future<void> nativeStartMotion(
+      String motionGroup, int motionIndex, int priority) {
     return Live2D.channel.invokeMethod('nativeStartMotion', {
       'motionGroup': motionGroup,
       'motionIndex': motionIndex,
@@ -383,7 +548,7 @@ class Live2DiOSBridge implements Live2DNativeBridge {
   @override
   Future<void> nativeSetExpression(String expressionId) {
     return Live2D.channel.invokeMethod('nativeSetExpression', {
-      'expressionID': expressionId,
+      'expressionId': expressionId,
     });
   }
 

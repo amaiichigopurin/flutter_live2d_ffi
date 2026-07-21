@@ -40,14 +40,9 @@ class _MyAppState extends State<MyApp> {
           fit: StackFit.expand,
           children: [
             if (_switched) ...[
-              GestureDetector(
-                onPanStart: (details) => Live2D.modelController.setStartLookAt(details.globalPosition),
-                onPanUpdate: (details) => Live2D.modelController.setMoveLookAt(details.globalPosition),
-                onPanEnd: (details) => Live2D.modelController.setEndLookAt(details.globalPosition),
-                child: Container(
-                  color: Colors.indigo[900],
-                  child: Live2DView.single(model: Live2DSamples.haru),
-                ),
+              Container(
+                color: Colors.indigo[900],
+                child: Live2DView.single(model: Live2DSamples.haru),
               ),
             ] else ...[
               const Live2DTestView(),

@@ -17,7 +17,9 @@ LAppSpriteShader::LAppSpriteShader() {
 }
 
 LAppSpriteShader::~LAppSpriteShader() {
-    glDeleteShader(_programId);
+    if (_programId != 0) {
+        glDeleteProgram(_programId);
+    }
 }
 
 GLuint LAppSpriteShader::GetShaderId() const {
@@ -27,7 +29,7 @@ GLuint LAppSpriteShader::GetShaderId() const {
 GLuint LAppSpriteShader::CreateShader() {
 
     // AppPath는 LAppLive2DManager에서 가져온다.
-    Csm::csmString nativeTempDir = LAppSettings::NativeTempDir;
+    Csm::csmString nativeTempDir = LAppSettings::NativeTempDir.c_str();
 
     // Log the NativeTempDir
     CubismLogInfo("NativeTempDir: %s", nativeTempDir.GetRawString());
@@ -51,6 +53,8 @@ GLuint LAppSpriteShader::CreateShader() {
     GLuint fragmentShaderId = CompileShader(fragShaderFile, GL_FRAGMENT_SHADER);
 
     if (!vertexShaderId || !fragmentShaderId) {
+        if (vertexShaderId) glDeleteShader(vertexShaderId);
+        if (fragmentShaderId) glDeleteShader(fragmentShaderId);
         return 0;
     }
 
@@ -73,6 +77,10 @@ GLuint LAppSpriteShader::CreateShader() {
             CubismLogError("Error linking program: %s", infoLog);
             free(infoLog);
         }
+        glDeleteShader(vertexShaderId);
+        glDeleteShader(fragmentShaderId);
+        glDeleteProgram(programId);
+        return 0;
     }
 
     glUseProgram(programId);
@@ -110,6 +118,10 @@ GLuint LAppSpriteShader::CompileShader(Csm::csmString filename, GLenum shaderTyp
     Csm::csmSizeInt bufferSize = 0;
     const char *shaderString = reinterpret_cast<const char *>(LAppPal::LoadFileAsBytes(
             filename.GetRawString(), &bufferSize));
+    if (shaderString == nullptr || bufferSize == 0) {
+        CubismLogError("Unable to load shader: %s", filename.GetRawString());
+        return 0;
+    }
     const GLint glSize = (GLint) bufferSize;
 
     // コンパイル

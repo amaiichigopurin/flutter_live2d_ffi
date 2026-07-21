@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import '../live2d.dart';
 import '../utils/live2d_asset_loader.dart';
+import '../utils/live2d_config.dart';
 import '../utils/live2d_utils.dart';
 import 'live2d_native_bridge.dart';
 
@@ -32,6 +33,10 @@ class Live2DNativeViewController {
 
   Future<void> setScale(double? scale) async {
     if (scale == null) return;
+    if (!scale.isFinite || scale <= 0) {
+      throw ArgumentError.value(
+          scale, 'scale', 'Scale must be finite and greater than zero');
+    }
 
     this.scale = scale;
 
@@ -40,6 +45,10 @@ class Live2DNativeViewController {
 
   Future<void> setOffset(Offset? offset) async {
     if (offset == null) return;
+    if (!offset.dx.isFinite || !offset.dy.isFinite) {
+      throw ArgumentError.value(
+          offset, 'offset', 'Offset values must be finite');
+    }
 
     this.offset = offset;
 
@@ -51,8 +60,20 @@ class Live2DNativeViewController {
     required double height,
     required double dpr,
   }) async {
-    _width = (width * dpr * 0.65).round();
-    _height = (height * dpr * 0.65).round();
+    if (!width.isFinite ||
+        !height.isFinite ||
+        !dpr.isFinite ||
+        width <= 0 ||
+        height <= 0 ||
+        dpr <= 0) {
+      throw ArgumentError(
+          'Surface width, height, and DPR must be finite positive values');
+    }
+    _width =
+        (width * dpr * Live2DConfig.kResolutionFactor).round().clamp(1, 8192);
+    _height =
+        (height * dpr * Live2DConfig.kResolutionFactor).round().clamp(1, 8192);
+    Live2D.surfacePixelRatio = dpr * Live2DConfig.kResolutionFactor;
 
     await _bridge.nativeSetSurfaceSize(_width!, _height!);
   }
@@ -97,63 +118,77 @@ class Live2DNativeViewController {
       return;
     }
 
+    if (models.isEmpty) {
+      throw ArgumentError.value(
+          models, 'models', 'At least one model is required');
+    }
+    final duplicateNames = <String>{};
+    final seenNames = <String>{};
+    for (final model in models) {
+      if (!seenNames.add(model.name)) duplicateNames.add(model.name);
+    }
+    if (duplicateNames.isNotEmpty) {
+      throw ArgumentError(
+          'Duplicate model names are not supported: ${duplicateNames.join(', ')}');
+    }
+
     List<Live2DModel> loadedModels;
 
     try {
       loadedModels = await _assetLoader.loadAssets(models);
     } catch (e) {
       _logger.severe('Failed to load Live2D model assets: $e');
-      return;
+      rethrow;
     }
 
-    modelList.clear();
-
-    // Check if the list has the index of -1 and fix it
-    List<int> existingIndexes = [];
-
-    for (final model in modelList) {
-      if (model.index != -1) {
-        existingIndexes.add(model.index);
-      }
-    }
-
-    for (final model in loadedModels) {
-      if (model.index == -1) {
-        int newIndex = 0;
-        while (existingIndexes.contains(newIndex)) {
-          newIndex++;
-        }
-        existingIndexes.add(newIndex);
-        modelList.add(model.copyWith(index: newIndex));
-      } else {
-        modelList.add(model);
-      }
-    }
-
-    modelList.sort((a, b) => a.index.compareTo(b.index)); // resort
+    modelList
+      ..clear()
+      ..addAll([
+        for (var position = 0; position < loadedModels.length; position++)
+          loadedModels[position].copyWith(index: position),
+      ]);
 
     currentModelIndex = 0;
 
     await _setModelList(currentModelIndex);
   }
 
-  Future<void> addModel(Live2DModel model, {bool showImmediately = true}) async {
+  Future<void> addModel(Live2DModel model,
+      {bool showImmediately = true}) async {
     Live2DModel loadedModel;
 
     try {
       loadedModel = await _assetLoader.loadModel(model);
     } catch (e) {
       _logger.severe('Failed to load Live2D model: $e');
-      return;
+      rethrow;
     }
 
-    // if the list already has a model with the same 'index', remove it first
-    modelList.removeWhere((element) => element.index == loadedModel.index);
-    modelList.add(model);
-    modelList.sort((a, b) => a.index.compareTo(b.index)); // resort
+    final existingPosition =
+        modelList.indexWhere((element) => element.name == loadedModel.name);
+    final requestedPosition = loadedModel.index;
+    if (existingPosition >= 0) {
+      modelList[existingPosition] = loadedModel;
+    } else if (requestedPosition >= 0 &&
+        requestedPosition <= modelList.length) {
+      modelList.insert(requestedPosition, loadedModel);
+    } else {
+      modelList.add(loadedModel);
+    }
+
+    final normalizedModels = <Live2DModel>[
+      for (var position = 0; position < modelList.length; position++)
+        modelList[position].copyWith(index: position),
+    ];
+    modelList
+      ..clear()
+      ..addAll(normalizedModels);
+
+    final loadedPosition =
+        modelList.indexWhere((element) => element.name == loadedModel.name);
 
     if (showImmediately) {
-      currentModelIndex = loadedModel.index;
+      currentModelIndex = loadedPosition;
     } else if (currentModelIndex == -1) {
       currentModelIndex = 0;
     }
@@ -165,6 +200,12 @@ class Live2DNativeViewController {
   /// It will overwrite the current model list.
   /// This method will trigger the model loading process.
   Future<void> _setModelList(int modelToDisplay) async {
+    if (modelList.isEmpty ||
+        modelToDisplay < 0 ||
+        modelToDisplay >= modelList.length) {
+      throw StateError(
+          'Cannot send an empty model list or invalid display index to native');
+    }
     final modelListString = modelList.map((e) => e.name).join(";");
     await _bridge.nativeSetModelList(modelListString, modelToDisplay);
     _logger.info('All models are set: $modelListString');

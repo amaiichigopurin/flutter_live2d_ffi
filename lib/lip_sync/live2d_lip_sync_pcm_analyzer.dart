@@ -2,44 +2,52 @@ import 'dart:math';
 import 'dart:typed_data';
 
 class Live2DLipSyncPcmAnalyzer {
-  final int bitsPerSample; // 비트 깊이 (8, 16, 32)
+  final int bitsPerSample;
   Live2DLipSyncPcmAnalyzer({required this.bitsPerSample});
 
-  /// Calculate the volume of the PCM data (0.0 ~ 1.0).
+  /// Calculates normalized RMS volume (0.0 to 1.0) for integer PCM data.
   double calculateLipSyncVolume(Uint8List pcmData) {
     if (pcmData.isEmpty) return 0.0;
 
-    double sum = 0.0;
-    int sampleCount;
+    var sum = 0.0;
+    late final int sampleCount;
+    final byteData = ByteData.sublistView(pcmData);
 
     switch (bitsPerSample) {
       case 8:
         sampleCount = pcmData.length;
-        for (int i = 0; i < pcmData.length; i++) {
-          int sample = pcmData[i] - 128; // 8-bit PCM은 0~255 범위이므로 중앙값(128) 보정
+        for (final byte in pcmData) {
+          final sample = byte - 128;
           sum += pow(sample.toDouble(), 2);
         }
-        return sqrt(sum / sampleCount) / 128.0; // 정규화
+        return (sqrt(sum / sampleCount) / 128.0).clamp(0.0, 1.0);
 
       case 16:
+        if (pcmData.length.isOdd) {
+          throw const FormatException(
+              '16-bit PCM data must contain complete 2-byte samples');
+        }
         sampleCount = pcmData.length ~/ 2;
-        for (int i = 0; i < pcmData.length; i += 2) {
-          int sample = pcmData[i] | (pcmData[i + 1] << 8); // Little Endian 변환
-          if (sample > 32767) sample -= 65536; // 부호 비트 처리 (2's complement)
+        for (var offset = 0; offset < pcmData.length; offset += 2) {
+          final sample = byteData.getInt16(offset, Endian.little);
           sum += pow(sample.toDouble(), 2);
         }
-        return sqrt(sum / sampleCount) / 32767.0; // 정규화
+        return (sqrt(sum / sampleCount) / 32768.0).clamp(0.0, 1.0);
 
       case 32:
+        if (pcmData.length % 4 != 0) {
+          throw const FormatException(
+              '32-bit PCM data must contain complete 4-byte samples');
+        }
         sampleCount = pcmData.length ~/ 4;
-        for (int i = 0; i < pcmData.length; i += 4) {
-          int sample = pcmData[i] | (pcmData[i + 1] << 8) | (pcmData[i + 2] << 16) | (pcmData[i + 3] << 24);
+        for (var offset = 0; offset < pcmData.length; offset += 4) {
+          final sample = byteData.getInt32(offset, Endian.little);
           sum += pow(sample.toDouble(), 2);
         }
-        return sqrt(sum / sampleCount) / 2147483648.0; // 정규화
+        return (sqrt(sum / sampleCount) / 2147483648.0).clamp(0.0, 1.0);
 
       default:
-        throw ArgumentError("Unsupported bitsPerSample: $bitsPerSample");
+        throw ArgumentError('Unsupported bitsPerSample: $bitsPerSample');
     }
   }
 }

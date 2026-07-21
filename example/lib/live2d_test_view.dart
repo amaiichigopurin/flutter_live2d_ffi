@@ -21,11 +21,13 @@ class _Live2DTestViewState extends State<Live2DTestView> {
           children: [
             SizedBox(
               width: 120,
-              child: Text(statusName, style: const TextStyle(color: Colors.white54)),
+              child: Text(statusName,
+                  style: const TextStyle(color: Colors.white54)),
             ),
             const SizedBox(width: 30),
             Expanded(
-              child: Text(value ?? '', style: const TextStyle(color: Colors.white)),
+              child: Text(value ?? '',
+                  style: const TextStyle(color: Colors.white)),
             ),
           ],
         );
@@ -83,11 +85,18 @@ class _Live2DTestViewState extends State<Live2DTestView> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      _buildButton(Icons.man, () => c.startRandomMotion(motionGroup: 'Idle', priority: 5)),
+                      _buildButton(
+                          Icons.man,
+                          () => c.startRandomMotion(
+                              motionGroup: 'Idle', priority: 5)),
                       const SizedBox(height: 10),
-                      _buildButton(Icons.touch_app, () => c.startRandomMotion(motionGroup: 'TapBody', priority: 5)),
+                      _buildButton(
+                          Icons.touch_app,
+                          () => c.startRandomMotion(
+                              motionGroup: 'TapBody', priority: 5)),
                       const SizedBox(height: 10),
-                      _buildButton(Icons.emoji_emotions, () => c.setRandomExpression()),
+                      _buildButton(
+                          Icons.emoji_emotions, () => c.setRandomExpression()),
                     ],
                   ),
                 ),
@@ -116,7 +125,8 @@ class _Live2DTestViewState extends State<Live2DTestView> {
                     return ElevatedButton(
                       onPressed: () {
                         c.setModelIndex(modelIndex: model.index);
-                        _currentBackground = 'bg_${model.name.toLowerCase()}.jpg';
+                        _currentBackground =
+                            'bg_${model.name.toLowerCase()}.jpg';
                         setState(() {});
                       },
                       child: Text(model.name),

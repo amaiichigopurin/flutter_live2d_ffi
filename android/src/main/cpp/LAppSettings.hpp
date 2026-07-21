@@ -8,6 +8,7 @@
 #pragma once
 
 #include <CubismFramework.hpp>
+#include <string>
 
 /**
 * @brief  원래는 LAppDefined이라는 클래스.
@@ -21,8 +22,8 @@ namespace LAppSettings {
     using namespace Csm;
 
     // 초기 설정을 위해 추가
-    extern csmChar *NativeTempDir;
-    extern csmChar *ModelListStr;
+    extern std::string NativeTempDir;
+    extern std::string ModelListStr;
 
     // 뷰가 사라졌을 때 모델 복구를 위해 추가
     extern csmInt32 CurrentModelIndex;
@@ -37,9 +38,9 @@ namespace LAppSettings {
     extern csmBool IsDestroyingSurfaceTexture;
 
     // Flutter에서 모션 제어
-    extern csmChar *CurrentMotionGroup;
+    extern std::string CurrentMotionGroup;
     extern csmInt32 CurrentMotionIndex;
-    extern csmChar *CurrentExpressionID;
+    extern std::string CurrentExpressionID;
 
     // 네이티브 터치 기능 ON/OFF
     extern csmBool IsHeadTapEnabled; // 머리 터치 활성화 여부

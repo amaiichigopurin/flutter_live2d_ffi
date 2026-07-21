@@ -2,7 +2,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_live2d_ffi/live2d.dart';
 
 import '../utils/live2d_utils.dart';
-import 'live2d_renderer_state.dart';
 
 /// [NATIVE => FLUTTER]
 /// Events that are sent FROM the native side.
@@ -11,6 +10,7 @@ abstract class Live2DNativeEvents {
   static const onInitCompleted = 'onInitCompleted';
   static const onModelLoadStart = 'onModelLoadStart';
   static const onModelLoadComplete = 'onModelLoadComplete';
+  static const onModelLoadError = 'onModelLoadError';
   static const onRenderStarted = 'onRenderStarted';
   static const onRenderPaused = 'onRenderPaused';
   static const onRenderResumed = 'onRenderResumed';
@@ -61,12 +61,19 @@ class Live2DNativeEventListener {
       case Live2DNativeEvents.onModelLoadStart:
         _logger.warning('Live2D model loading started.');
 
+        Live2D.errorMessage.value = null;
         Live2D.isModelLoading.value = true;
         break;
 
       case Live2DNativeEvents.onModelLoadComplete:
         _logger.warning('Live2D model loading completed.');
 
+        Live2D.isModelLoading.value = false;
+        break;
+
+      case Live2DNativeEvents.onModelLoadError:
+        _logger.severe('Live2D model loading failed.');
+        Live2D.errorMessage.value = 'Native Live2D model loading failed.';
         Live2D.isModelLoading.value = false;
         break;
 
@@ -105,8 +112,8 @@ class Live2DNativeEventListener {
         if (Live2D.onTapModel != null) {
           _logger.warning('Live2D model tapped.');
 
-          final x = call.arguments['x'] as double;
-          final y = call.arguments['y'] as double;
+          final x = (call.arguments['x'] as num).toDouble();
+          final y = (call.arguments['y'] as num).toDouble();
 
           Live2D.onTapModel!(x, y);
         }

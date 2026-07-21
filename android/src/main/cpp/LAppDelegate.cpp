@@ -52,10 +52,12 @@ void LAppDelegate::OnStart() {
 }
 
 void LAppDelegate::OnPause() {
+    _isActive = false;
     callJavaMethodFromNative("onRenderPaused");
 }
 
 void LAppDelegate::OnStop() {
+    _isActive = false;
     _isStopping = true;
 
     if (_view) {
@@ -76,30 +78,20 @@ void LAppDelegate::OnStop() {
 }
 
 void LAppDelegate::OnDestroy() {
+    NativeTempDir.clear();
+    ModelListStr.clear();
+    CurrentMotionGroup.clear();
+    CurrentExpressionID.clear();
 
-    // 저장된 string들을 삭제
-    if (NativeTempDir) {
-        delete NativeTempDir;
-        NativeTempDir = NULL;
-    }
-    if (ModelListStr) {
-        delete ModelListStr;
-        ModelListStr = NULL;
-    }
-    if (CurrentMotionGroup) {
-        delete CurrentMotionGroup;
-        CurrentMotionGroup = NULL;
-    }
-    if (CurrentExpressionID) {
-        delete CurrentExpressionID;
-        CurrentExpressionID = NULL;
-    }
-
-    ReleaseInstance();
     callJavaMethodFromNative("onRenderDestroyed");
+    ReleaseInstance();
 }
 
 void LAppDelegate::Run() {
+    if (!_isActive || _isStopping) {
+        return;
+    }
+
     // 시간 갱신
     LAppPal::UpdateTime();
 
@@ -173,12 +165,15 @@ void LAppDelegate::OnSurfaceChanged(int width, int height) {
 }
 
 LAppDelegate::LAppDelegate() : _cubismOption(),
+                               _width(0),
+                               _height(0),
                                _captured(false),
                                _mouseX(0.0f),
                                _mouseY(0.0f),
                                _isActive(true),
                                _textureManager(NULL),
-                               _view(NULL) {
+                               _view(NULL),
+                               _isStopping(false) {
     // Setup Cubism
     _cubismOption.LogFunction = LAppPal::PrintMessageLn;
     _cubismOption.LoggingLevel = LAppSettings::CubismLoggingLevel;
@@ -227,6 +222,4 @@ void LAppDelegate::OnTouch(double x, double y) {
         _view->OnTouch(_mouseX, _mouseY);
     }
 }
-
-
 

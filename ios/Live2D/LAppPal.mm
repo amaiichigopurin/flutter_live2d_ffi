@@ -28,22 +28,24 @@ double LAppPal::s_deltaTime = 0.0;
 
 csmByte* LAppPal::LoadFileAsBytes(const string filePath, csmSizeInt* outSize)
 {
-    int path_i = static_cast<int>(filePath.find_last_of("/")+1);
-    int ext_i = static_cast<int>(filePath.find_last_of("."));
-    std::string pathname = filePath.substr(0,path_i);
-    std::string extname = filePath.substr(ext_i,filePath.size()-ext_i);
-    std::string filename = filePath.substr(path_i,ext_i-path_i);
-    NSString* castFilePath = [[NSBundle mainBundle]
-                              pathForResource:[NSString stringWithUTF8String:filename.c_str()]
-                              ofType:[NSString stringWithUTF8String:extname.c_str()]
-                              inDirectory:[NSString stringWithUTF8String:pathname.c_str()]];
+    if (outSize) *outSize = 0;
+    NSString *requestedPath = [NSString stringWithUTF8String:filePath.c_str()];
+    if (!requestedPath) return NULL;
+    NSString *resolvedPath = requestedPath;
+    if (![requestedPath isAbsolutePath]) {
+        resolvedPath = [NSBundle.mainBundle pathForResource:requestedPath ofType:nil];
+    }
+    if (!resolvedPath) {
+        PrintLogLn("Failed to resolve file: %s", filePath.c_str());
+        return NULL;
+    }
 
     NSError *errorMsg = nil;
-    NSData *data = [NSData dataWithContentsOfFile:castFilePath options:NULL error: &errorMsg];
+    NSData *data = [NSData dataWithContentsOfFile:resolvedPath options:0 error:&errorMsg];
 
     if (data == nil)
     {
-        PrintLogLn("Failed to read file");
+        PrintLogLn("Failed to read file: %s", filePath.c_str());
         return NULL;
     }
 
@@ -51,7 +53,7 @@ csmByte* LAppPal::LoadFileAsBytes(const string filePath, csmSizeInt* outSize)
     Byte *byteData = (Byte*)malloc(len);
     memcpy(byteData, [data bytes], len);
 
-    *outSize = static_cast<Csm::csmSizeInt>(len);
+    if (outSize) *outSize = static_cast<Csm::csmSizeInt>(len);
     return static_cast<Csm::csmByte*>(byteData);
 }
 
