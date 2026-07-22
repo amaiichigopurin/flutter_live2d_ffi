@@ -314,6 +314,8 @@ class Live2DViewState extends State<Live2DView> with WidgetsBindingObserver {
     await Live2D.channel.invokeMethod('createSurfaceTexture');
   }
 
+  double? _lastSurfaceW, _lastSurfaceH, _lastSurfaceDpr;
+
   Future<void> _updateNativeSurface() async {
     if (mounted) {
       Live2D.deviceAspectRatio = MediaQuery.of(context).size.aspectRatio;
@@ -324,6 +326,20 @@ class Live2DViewState extends State<Live2DView> with WidgetsBindingObserver {
       final height = widget.height ??
           _sizeKey.currentContext?.size?.height ??
           MediaQuery.of(context).size.height;
+
+      // 소프트 키보드가 오르내릴 때도 didChangeMetrics가 불리지만, 논리 크기는
+      // 그대로다(resizeToAvoidBottomInset:false). 크기 변화 없는 재설정은 네이티브
+      // GL 서피스를 재생성시켜 깜빡임을 유발하므로, 실제로 바뀔 때만 반영한다.
+      const eps = 0.5;
+      if (_lastSurfaceW != null &&
+          (width - _lastSurfaceW!).abs() < eps &&
+          (height - _lastSurfaceH!).abs() < eps &&
+          (dpr - _lastSurfaceDpr!).abs() < 0.001) {
+        return;
+      }
+      _lastSurfaceW = width;
+      _lastSurfaceH = height;
+      _lastSurfaceDpr = dpr;
 
       await Live2D.nativeView
           .setSurfaceSize(width: width, height: height, dpr: dpr);
