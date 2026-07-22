@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -181,7 +182,10 @@ class Live2DAssetLoader {
     // Log the target root path
     logger.info('Live2D Assets Path: $nativeRootPath');
 
-    await _copyAllFlutterAssetsInDir(flutterAssetPath, nativeRootPath);
+    // 디버그 빌드에선 항상 재복사(overwrite)해서, 패키지 에셋(텍스처 등)을
+    // 바꾸면 앱 삭제 없이 재빌드만으로 반영된다. 릴리즈는 기존대로 캐시.
+    await _copyAllFlutterAssetsInDir(
+        flutterAssetPath, nativeRootPath, kDebugMode);
 
     return nativeRootPath;
   }
