@@ -109,6 +109,17 @@ class Live2D {
     if (disposal != null) await disposal;
   }
 
+  /// 네이티브 GL 렌더 루프를 일시정지한다(예: 다른 화면이 Live2D를 완전히 가릴 때).
+  /// 라이프사이클 pause와 동일 경로(nativeOnPause). 마지막 프레임은 텍스처에 남는다.
+  static Future<void> pauseRendering() async {
+    if (isInitialized) await _live2dBridge.nativeOnPause();
+  }
+
+  /// pauseRendering으로 멈춘 렌더 루프를 재개한다(nativeOnStart).
+  static Future<void> resumeRendering() async {
+    if (isInitialized) await _live2dBridge.nativeOnStart();
+  }
+
   static Future<void> _initialize() async {
     final disposal = _disposalFuture;
     if (disposal != null) await disposal;
