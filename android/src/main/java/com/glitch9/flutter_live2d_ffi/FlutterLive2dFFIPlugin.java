@@ -174,10 +174,16 @@ public final class FlutterLive2DFFIPlugin
                     queueNative(call.method, result, () -> FlutterBridgeJava.nativeSetOffset(newOffsetX, newOffsetY), false);
                     return;
                 case "nativeOnStart":
-                    queueNative(call.method, result, FlutterBridgeJava::nativeOnStart, false);
+                    queueNative(call.method, result, () -> {
+                        FlutterBridgeJava.nativeOnStart();
+                        requireTextureManager().setRenderingPaused(false);
+                    }, false);
                     return;
                 case "nativeOnPause":
-                    queueNative(call.method, result, FlutterBridgeJava::nativeOnPause, false);
+                    queueNative(call.method, result, () -> {
+                        FlutterBridgeJava.nativeOnPause();
+                        requireTextureManager().setRenderingPaused(true);
+                    }, false);
                     return;
                 case "nativeOnStop":
                     queueNative(call.method, result, FlutterBridgeJava::nativeOnStop, false);

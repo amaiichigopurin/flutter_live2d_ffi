@@ -55,6 +55,12 @@ public final class GLSurfaceTexture {
                 && glTextureThread.queueEvent(operation, onRejected);
     }
 
+    public synchronized void setRenderingPaused(boolean paused) {
+        if (glTextureThread != null) {
+            glTextureThread.setRenderingPaused(paused);
+        }
+    }
+
     private void ensureStarted() {
         if (glTextureThread != null || disposed) {
             return;

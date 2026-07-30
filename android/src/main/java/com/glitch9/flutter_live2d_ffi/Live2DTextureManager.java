@@ -60,6 +60,13 @@ public final class Live2DTextureManager {
         return texture != null && texture.queueEvent(operation, onRejected);
     }
 
+    public void setRenderingPaused(boolean paused) {
+        final GLSurfaceTexture texture = glSurfaceTexture;
+        if (texture != null) {
+            texture.setRenderingPaused(paused);
+        }
+    }
+
     public void disposeTexture() {
         runOnMain(this::disposeTextureInternal);
     }

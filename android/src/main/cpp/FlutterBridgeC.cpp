@@ -30,6 +30,10 @@
 
 JavaVM *gJavaVM = nullptr;
 static jclass g_FlutterBridgeJavaClass = nullptr;
+// callJavaMethodFromNative / sendTapDetailsToJava의 methodID 캐시.
+// g_FlutterBridgeJavaClass의 수명과 함께 무효화한다(JNI_OnLoad/OnUnload).
+static jmethodID g_CallJavaMethodId = nullptr;
+static jmethodID g_SendTapDetailsId = nullptr;
 static bool g_DebugLogEnabled = true;
 static bool g_DebugTouchLogEnabled = false;
 static std::atomic<bool> g_SessionActive(false);
@@ -100,11 +104,17 @@ void callJavaMethodFromNative(const char *javaMethodName) {
         return;
     }
 
-    const jmethodID instanceMethod = env->GetStaticMethodID(
-            g_FlutterBridgeJavaClass,
-            "callJavaMethodFromNative",
-            "(Ljava/lang/String;)V"
-    );
+    // methodID는 클래스 수명 동안 불변이다. 매 호출마다 문자열 기반으로 찾으면
+    // (OnStart/OnPause처럼 UI 스레드에서 동기로 불리는 경로에서) 그대로 프레임
+    // 지터가 된다 → 한 번만 조회해 캐시한다.
+    if (g_CallJavaMethodId == nullptr) {
+        g_CallJavaMethodId = env->GetStaticMethodID(
+                g_FlutterBridgeJavaClass,
+                "callJavaMethodFromNative",
+                "(Ljava/lang/String;)V"
+        );
+    }
+    const jmethodID instanceMethod = g_CallJavaMethodId;
     if (instanceMethod == nullptr) {
         LOGE("Unable to find callJavaMethodFromNative for %s", javaMethodName);
         if (env->ExceptionCheck()) {
@@ -135,11 +145,14 @@ void sendTapDetailsToJava(float x, float y) {
     if (env == nullptr) {
         return;
     }
-    const jmethodID instanceMethod = env->GetStaticMethodID(
-            g_FlutterBridgeJavaClass,
-            "sendTapDetailsToJava",
-            "(FF)V"
-    );
+    if (g_SendTapDetailsId == nullptr) {
+        g_SendTapDetailsId = env->GetStaticMethodID(
+                g_FlutterBridgeJavaClass,
+                "sendTapDetailsToJava",
+                "(FF)V"
+        );
+    }
+    const jmethodID instanceMethod = g_SendTapDetailsId;
     if (instanceMethod == nullptr) {
         if (env->ExceptionCheck()) {
             env->ExceptionClear();
@@ -402,6 +415,8 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
 
     g_FlutterBridgeJavaClass = (jclass) env->NewGlobalRef(clazz);
     env->DeleteLocalRef(clazz);
+    g_CallJavaMethodId = nullptr; // 새 클래스 참조 → methodID 캐시 무효화
+    g_SendTapDetailsId = nullptr;
     if (g_FlutterBridgeJavaClass == nullptr) {
         return -1;
     }
@@ -420,6 +435,8 @@ void JNICALL JNI_OnUnload(JavaVM *vm, void *reserved) {
         env->DeleteGlobalRef(g_FlutterBridgeJavaClass);
         g_FlutterBridgeJavaClass = nullptr;
     }
+    g_CallJavaMethodId = nullptr;
+    g_SendTapDetailsId = nullptr;
     gJavaVM = nullptr;
 }
 

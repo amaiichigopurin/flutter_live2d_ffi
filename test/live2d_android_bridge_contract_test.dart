@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_live2d_ffi/core/live2d_native_bridge.dart';
 import 'package:flutter_live2d_ffi/live2d.dart';
@@ -70,5 +72,19 @@ void main() {
     expect(calls[2].arguments,
         {'motionGroup': 'Idle', 'motionIndex': 2, 'priority': 3});
     expect(calls[3].arguments, {'expressionId': 'smile'});
+  });
+
+  test('caps the Android texture render loop at 60 fps', () {
+    final source = File(
+      'android/src/main/java/com/glitch9/flutter_live2d_ffi/'
+      'GLSurfaceTexture/GLTextureThread.java',
+    ).readAsStringSync();
+
+    expect(source, contains('TARGET_FRAME_INTERVAL_NANOS = 1_000_000_000L / 60L'));
+    expect(
+      source,
+      contains('frameTimeNanos - lastFrameTimeNanos < TARGET_FRAME_INTERVAL_NANOS'),
+    );
+    expect(source, contains('if (renderingPaused)'));
   });
 }

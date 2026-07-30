@@ -71,8 +71,16 @@ public class FlutterBridgeJava {
     private static boolean isModelLoaded = false;
 
 
+    // onRenderStarted/onRenderPaused는 로비에서 폰 시트를 여닫을 때마다 Dart UI
+    // 스레드가 동기 FFI로 들어온다. 여기서 무조건 로그를 쓰면 Log.w(문자열 결합
+    // + 로그 write)가 그 프레임에 그대로 얹힌다 → 기본은 끄고, 브리지 호출을
+    // 추적해야 할 때만 true로 바꾼다.
+    private static final boolean VERBOSE = false;
+
     public static void callJavaMethodFromNative(String methodName) {
-        Live2DJavaLogger.warning("FlutterBridgeJava.callJavaMethodFromNative: " + methodName);
+        if (VERBOSE) {
+            Live2DJavaLogger.warning("FlutterBridgeJava.callJavaMethodFromNative: " + methodName);
+        }
 
         switch (methodName) {
             case "onRenderStarted":

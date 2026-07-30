@@ -24,6 +24,7 @@ public final class GLTextureThread extends Thread {
     private static final int EGL_CONTEXT_CLIENT_VERSION = 0x3098;
     private static final int EGL_OPENGL_ES2_BIT = 4;
     private static final long SHUTDOWN_TIMEOUT_SECONDS = 5L;
+    private static final long TARGET_FRAME_INTERVAL_NANOS = 1_000_000_000L / 60L;
 
     private final Surface surface;
     private final GLSurfaceTexture.Renderer renderer;
@@ -33,9 +34,11 @@ public final class GLTextureThread extends Thread {
     private volatile Handler renderHandler;
     private volatile Choreographer choreographer;
     private volatile boolean finished;
+    private volatile boolean renderingPaused;
     private volatile boolean sizeChanged;
     private int width;
     private int height;
+    private long lastFrameTimeNanos;
 
     private EGL10 egl;
     private EGLDisplay eglDisplay = EGL10.EGL_NO_DISPLAY;
@@ -87,6 +90,18 @@ public final class GLTextureThread extends Thread {
                 return;
             }
 
+            if (renderingPaused) {
+                choreographer.postFrameCallback(this);
+                return;
+            }
+
+            if (lastFrameTimeNanos != 0L
+                    && frameTimeNanos - lastFrameTimeNanos < TARGET_FRAME_INTERVAL_NANOS) {
+                choreographer.postFrameCallback(this);
+                return;
+            }
+            lastFrameTimeNanos = frameTimeNanos;
+
             try {
                 if (sizeChanged) {
                     if (!recreateSurface()) {
@@ -119,6 +134,10 @@ public final class GLTextureThread extends Thread {
             }
         }
     };
+
+    public void setRenderingPaused(boolean paused) {
+        renderingPaused = paused;
+    }
 
     public boolean queueEvent(Runnable operation) {
         return queueEvent(operation, null);
