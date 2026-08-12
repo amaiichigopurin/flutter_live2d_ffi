@@ -41,7 +41,37 @@ class Live2DNativeModelController {
   /// Animate Live2D model's mouth to sync with the audio.
   /// Volume should be between 0.0 and 1.0.
   Future<void> setLipSyncVolume(double volume) async {
+    _validateRange(volume, 'volume', 0, 1);
     await _bridge.nativeSetLipSyncVolume(volume);
+  }
+
+  /// Animate mouth opening and pronunciation form as one render command.
+  ///
+  /// [open] uses the standard 0..1 `ParamMouthOpenY` range. [form] uses the
+  /// standard -1..1 `ParamMouthForm` range. Models without a mouth-form
+  /// parameter safely fall back to opening-only lip sync.
+  Future<void> setLipSync({
+    required double open,
+    required double form,
+  }) async {
+    _validateRange(open, 'open', 0, 1);
+    _validateRange(form, 'form', -1, 1);
+    await _bridge.nativeSetLipSync(open, form);
+  }
+
+  static void _validateRange(
+    double value,
+    String name,
+    double minimum,
+    double maximum,
+  ) {
+    if (!value.isFinite || value < minimum || value > maximum) {
+      throw ArgumentError.value(
+        value,
+        name,
+        'Lip-sync $name must be finite and between $minimum and $maximum.',
+      );
+    }
   }
 
   /// Animate Live2D model look at the position.

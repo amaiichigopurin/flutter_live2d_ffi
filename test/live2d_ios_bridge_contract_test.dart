@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter_live2d_ffi/core/live2d_model_controller.dart';
 import 'package:flutter_live2d_ffi/core/live2d_native_bridge.dart';
 import 'package:flutter_live2d_ffi/live2d.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -63,6 +64,7 @@ void main() {
     await bridge.nativeSetExpression('smile');
     await bridge.nativeSetRandomExpression();
     await bridge.nativeSetLipSyncVolume(0.4);
+    await bridge.nativeSetLipSync(0.6, 0.8);
 
     expect(calls.map((call) => call.method), [
       'nativeSetModelList',
@@ -72,6 +74,7 @@ void main() {
       'nativeSetExpression',
       'nativeSetRandomExpression',
       'nativeSetLipSyncVolume',
+      'nativeSetLipSync',
     ]);
     expect(
         calls[0].arguments, {'modelList': 'Haru;Hiyori', 'modelToDisplay': 1});
@@ -79,5 +82,25 @@ void main() {
         {'motionGroup': 'Idle', 'motionIndex': 2, 'priority': 3});
     expect(calls[4].arguments, {'expressionId': 'smile'});
     expect(calls[6].arguments, {'volume': 0.4});
+    expect(calls[7].arguments, {'open': 0.6, 'form': 0.8});
+  });
+
+  test('rejects invalid lip-sync volume before crossing the bridge', () async {
+    final controller = Live2DNativeModelController(Live2DiOSBridge());
+
+    await expectLater(
+      controller.setLipSyncVolume(double.negativeInfinity),
+      throwsArgumentError,
+    );
+    await expectLater(controller.setLipSyncVolume(-0.1), throwsArgumentError);
+    await expectLater(
+      controller.setLipSync(open: double.nan, form: 0),
+      throwsArgumentError,
+    );
+    await expectLater(
+      controller.setLipSync(open: 0.5, form: 1.1),
+      throwsArgumentError,
+    );
+    expect(calls, isEmpty);
   });
 }

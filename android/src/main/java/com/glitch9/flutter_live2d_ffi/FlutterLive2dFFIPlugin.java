@@ -240,6 +240,19 @@ public final class FlutterLive2DFFIPlugin
                             () -> FlutterBridgeJava.nativeSetLipSyncVolume(volume),
                             false);
                     return;
+                case "nativeSetLipSync":
+                    final double open = requireFiniteDouble(call, "open");
+                    final double form = requireFiniteDouble(call, "form");
+                    if (open < 0.0 || open > 1.0) {
+                        throw new IllegalArgumentException("open must be between 0 and 1");
+                    }
+                    if (form < -1.0 || form > 1.0) {
+                        throw new IllegalArgumentException("form must be between -1 and 1");
+                    }
+                    queueNative(call.method, result,
+                            () -> FlutterBridgeJava.nativeSetLipSync(open, form),
+                            false);
+                    return;
                 case "nativeOnTouchesBegan":
                 case "nativeOnTouchesMoved":
                 case "nativeOnTouchesEnded":

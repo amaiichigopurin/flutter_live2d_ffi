@@ -63,6 +63,7 @@ LIVE2D_FFI_EXPORT void nativeStartRandomMotion(const char *motionGroup, int prio
 LIVE2D_FFI_EXPORT void nativeSetExpression(const char *expressionID);
 LIVE2D_FFI_EXPORT void nativeSetRandomExpression(void);
 LIVE2D_FFI_EXPORT void nativeSetLipSyncVolume(double value);
+LIVE2D_FFI_EXPORT void nativeSetLipSync(double open, double form);
 
 // Touch event methods
 LIVE2D_FFI_EXPORT void nativeOnTouchesBegan(double pointX, double pointY);

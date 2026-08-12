@@ -30,6 +30,7 @@ namespace LAppSettings {
 
     // 립 싱크를 위해 추가
     extern csmFloat32 LipSyncVolume;
+    extern csmFloat32 LipSyncForm;
 
     // 크래시 방지를 위해 추가
     extern csmBool IsLoadingModel;

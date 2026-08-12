@@ -387,6 +387,15 @@ void nativeSetLipSyncVolume(double value) {
     if (!std::isfinite(value)) return;
     const double clamped = value < 0.0 ? 0.0 : (value > 1.0 ? 1.0 : value);
     LAppSettings::LipSyncVolume = static_cast<float>(clamped);
+    LAppSettings::LipSyncForm = 0.0f;
+}
+
+void nativeSetLipSync(double open, double form) {
+    if (!std::isfinite(open) || !std::isfinite(form)) return;
+    LAppSettings::LipSyncVolume =
+            static_cast<float>(open < 0.0 ? 0.0 : (open > 1.0 ? 1.0 : open));
+    LAppSettings::LipSyncForm =
+            static_cast<float>(form < -1.0 ? -1.0 : (form > 1.0 ? 1.0 : form));
 }
 
 void nativeOnSurfaceTextureCreated() {
@@ -526,6 +535,12 @@ JNIEXPORT void JNICALL
 Java_com_glitch9_flutter_1live2d_1ffi_FlutterBridgeJava_nativeSetLipSyncVolume(
         JNIEnv *, jclass, jdouble volume) {
     nativeSetLipSyncVolume(volume);
+}
+
+JNIEXPORT void JNICALL
+Java_com_glitch9_flutter_1live2d_1ffi_FlutterBridgeJava_nativeSetLipSync(
+        JNIEnv *, jclass, jdouble open, jdouble form) {
+    nativeSetLipSync(open, form);
 }
 
 JNIEXPORT void JNICALL

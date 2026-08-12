@@ -18,6 +18,7 @@ namespace LAppSettings {
 
     // 립 싱크를 위해 추가
     csmFloat32 LipSyncVolume = 0.0f;
+    csmFloat32 LipSyncForm = 0.0f;
 
     // 뷰가 사라졌을 때 모델 복구를 위해 추가
     csmInt32 CurrentModelIndex = 0;

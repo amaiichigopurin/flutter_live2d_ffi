@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_live2d_ffi/core/live2d_model_controller.dart';
 import 'package:flutter_live2d_ffi/core/live2d_native_bridge.dart';
 import 'package:flutter_live2d_ffi/live2d.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -57,6 +58,8 @@ void main() {
     await bridge.nativeSetModelIndex(0);
     await bridge.nativeStartMotion('Idle', 2, 3);
     await bridge.nativeSetExpression('smile');
+    await bridge.nativeSetLipSyncVolume(0.4);
+    await bridge.nativeSetLipSync(0.6, -0.8);
 
     expect(
       calls.map((call) => call.method),
@@ -64,7 +67,9 @@ void main() {
         'nativeSetModelList',
         'nativeSetModelIndex',
         'nativeStartMotion',
-        'nativeSetExpression'
+        'nativeSetExpression',
+        'nativeSetLipSyncVolume',
+        'nativeSetLipSync',
       ],
     );
     expect(
@@ -72,6 +77,27 @@ void main() {
     expect(calls[2].arguments,
         {'motionGroup': 'Idle', 'motionIndex': 2, 'priority': 3});
     expect(calls[3].arguments, {'expressionId': 'smile'});
+    expect(calls[4].arguments, {'volume': 0.4});
+    expect(calls[5].arguments, {'open': 0.6, 'form': -0.8});
+  });
+
+  test('rejects invalid lip-sync volume before crossing the bridge', () async {
+    final controller = Live2DNativeModelController(const Live2DAndroidBridge());
+
+    await expectLater(
+      controller.setLipSyncVolume(double.nan),
+      throwsArgumentError,
+    );
+    await expectLater(controller.setLipSyncVolume(1.1), throwsArgumentError);
+    await expectLater(
+      controller.setLipSync(open: 0.5, form: double.infinity),
+      throwsArgumentError,
+    );
+    await expectLater(
+      controller.setLipSync(open: -0.1, form: 0),
+      throwsArgumentError,
+    );
+    expect(calls, isEmpty);
   });
 
   test('caps the Android texture render loop at 60 fps', () {
@@ -80,10 +106,12 @@ void main() {
       'GLSurfaceTexture/GLTextureThread.java',
     ).readAsStringSync();
 
-    expect(source, contains('TARGET_FRAME_INTERVAL_NANOS = 1_000_000_000L / 60L'));
+    expect(
+        source, contains('TARGET_FRAME_INTERVAL_NANOS = 1_000_000_000L / 60L'));
     expect(
       source,
-      contains('frameTimeNanos - lastFrameTimeNanos < TARGET_FRAME_INTERVAL_NANOS'),
+      contains(
+          'frameTimeNanos - lastFrameTimeNanos < TARGET_FRAME_INTERVAL_NANOS'),
     );
     expect(source, contains('if (renderingPaused)'));
   });

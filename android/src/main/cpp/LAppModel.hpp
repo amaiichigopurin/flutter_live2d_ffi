@@ -188,6 +188,7 @@ private:
     const Csm::CubismId *_idParamBodyAngleX; ///< パラメータID: ParamBodyAngleX
     const Csm::CubismId *_idParamEyeBallX; ///< パラメータID: ParamEyeBallX
     const Csm::CubismId *_idParamEyeBallY; ///< パラメータID: ParamEyeBallXY
+    const Csm::CubismId *_idParamMouthForm; ///< パラメータID: ParamMouthForm
 
     Csm::Rendering::CubismOffscreenSurface_OpenGLES2 _renderBuffer;   ///< フレームバッファ以外の描画先
 };

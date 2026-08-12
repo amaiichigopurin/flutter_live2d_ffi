@@ -110,6 +110,9 @@ static __weak FlutterLive2DDelegate *s_sharedInstance = nil;
 
 - (void)setRandomExpression { [[LAppLive2DManager getInstance] setRandomExpression]; }
 - (void)setLipSyncVolume:(float)volume { [[LAppLive2DManager getInstance] setLipSyncVolume:volume]; }
+- (void)setLipSyncOpen:(float)open form:(float)form {
+    [[LAppLive2DManager getInstance] setLipSyncOpen:open form:form];
+}
 - (void)setScale:(float)scale { [[LAppLive2DManager getInstance] setScale:scale]; }
 - (void)setOffsetX:(float)x y:(float)y { [[LAppLive2DManager getInstance] setOffsetX:x y:y]; }
 

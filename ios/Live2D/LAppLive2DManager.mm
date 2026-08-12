@@ -155,7 +155,15 @@ static LAppLive2DManager *s_instance = nil;
 }
 
 - (void)setLipSyncVolume:(float)volume {
+    if (!isfinite(volume)) return;
     LAppDefine::LipSyncVolume = fmaxf(0.0f, fminf(volume, 1.0f));
+    LAppDefine::LipSyncForm = 0.0f;
+}
+
+- (void)setLipSyncOpen:(float)open form:(float)form {
+    if (!isfinite(open) || !isfinite(form)) return;
+    LAppDefine::LipSyncVolume = fmaxf(0.0f, fminf(open, 1.0f));
+    LAppDefine::LipSyncForm = fmaxf(-1.0f, fminf(form, 1.0f));
 }
 
 - (void)setScale:(float)scale { _modelScale = fmaxf(0.01f, scale); }

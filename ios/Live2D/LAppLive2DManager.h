@@ -31,6 +31,7 @@
 - (BOOL)setExpression:(NSString *)expressionId;
 - (void)setRandomExpression;
 - (void)setLipSyncVolume:(float)volume;
+- (void)setLipSyncOpen:(float)open form:(float)form;
 - (void)setScale:(float)scale;
 - (void)setOffsetX:(float)x y:(float)y;
 - (void)onDrag:(Csm::csmFloat32)x floatY:(Csm::csmFloat32)y;

@@ -80,6 +80,10 @@ class Live2DNativeBridge {
     throw UnimplementedError();
   }
 
+  Future<void> nativeSetLipSync(double open, double form) {
+    throw UnimplementedError();
+  }
+
   Future<void> nativeOnTouchesBegan(double pointX, double pointY) {
     throw UnimplementedError();
   }
@@ -197,6 +201,10 @@ class Live2DAndroidBridge implements Live2DNativeBridge {
       _invoke('nativeSetLipSyncVolume', {'volume': volume});
 
   @override
+  Future<void> nativeSetLipSync(double open, double form) =>
+      _invoke('nativeSetLipSync', {'open': open, 'form': form});
+
+  @override
   Future<void> nativeOnTouchesBegan(double pointX, double pointY) =>
       _invoke('nativeOnTouchesBegan', {
         'pointX': pointX,
@@ -273,6 +281,8 @@ class _LegacyLive2DAndroidFfiBridge implements Live2DNativeBridge {
     _nativeSetLipSyncVolume =
         _liblive2d.lookupFunction<Void Function(Double), void Function(double)>(
             "nativeSetLipSyncVolume");
+    _nativeSetLipSync = _liblive2d.lookupFunction<Void Function(Double, Double),
+        void Function(double, double)>("nativeSetLipSync");
     _nativeOnTouchesBegan = _liblive2d.lookupFunction<
         Void Function(Double, Double),
         void Function(double, double)>("nativeOnTouchesBegan");
@@ -306,6 +316,7 @@ class _LegacyLive2DAndroidFfiBridge implements Live2DNativeBridge {
   late final void Function(Pointer<Utf8>)? _nativeSetExpression;
   late final void Function()? _nativeSetRandomExpression;
   late final void Function(double)? _nativeSetLipSyncVolume;
+  late final void Function(double, double)? _nativeSetLipSync;
   late final void Function(double, double)? _nativeOnTouchesBegan;
   late final void Function(double, double)? _nativeOnTouchesEnded;
   late final void Function(double, double)? _nativeOnTouchesMoved;
@@ -417,6 +428,11 @@ class _LegacyLive2DAndroidFfiBridge implements Live2DNativeBridge {
   @override
   Future<void> nativeSetLipSyncVolume(double volume) async {
     _nativeSetLipSyncVolume?.call(volume);
+  }
+
+  @override
+  Future<void> nativeSetLipSync(double open, double form) async {
+    _nativeSetLipSync?.call(open, form);
   }
 
   @override
@@ -561,6 +577,14 @@ class Live2DiOSBridge implements Live2DNativeBridge {
   Future<void> nativeSetLipSyncVolume(double volume) {
     return Live2D.channel.invokeMethod('nativeSetLipSyncVolume', {
       'volume': volume,
+    });
+  }
+
+  @override
+  Future<void> nativeSetLipSync(double open, double form) {
+    return Live2D.channel.invokeMethod('nativeSetLipSync', {
+      'open': open,
+      'form': form,
     });
   }
 

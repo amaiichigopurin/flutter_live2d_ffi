@@ -38,6 +38,7 @@ typedef void (^FlutterLive2DEventHandler)(NSString *method, id _Nullable argumen
 - (BOOL)setExpression:(NSString *)expressionId;
 - (void)setRandomExpression;
 - (void)setLipSyncVolume:(float)volume;
+- (void)setLipSyncOpen:(float)open form:(float)form;
 - (void)setScale:(float)scale;
 - (void)setOffsetX:(float)x y:(float)y;
 - (void)setSurfaceWidth:(NSInteger)width height:(NSInteger)height;

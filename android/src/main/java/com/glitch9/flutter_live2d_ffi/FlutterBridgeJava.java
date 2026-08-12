@@ -47,6 +47,8 @@ public class FlutterBridgeJava {
 
     public static native void nativeSetLipSyncVolume(double volume);
 
+    public static native void nativeSetLipSync(double open, double form);
+
     public static native void nativeOnTouchesBegan(double pointX, double pointY);
 
     public static native void nativeOnTouchesMoved(double pointX, double pointY);

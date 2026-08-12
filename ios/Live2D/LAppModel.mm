@@ -62,6 +62,7 @@ LAppModel::LAppModel()
     _idParamBodyAngleX = CubismFramework::GetIdManager()->GetId(ParamBodyAngleX);
     _idParamEyeBallX = CubismFramework::GetIdManager()->GetId(ParamEyeBallX);
     _idParamEyeBallY = CubismFramework::GetIdManager()->GetId(ParamEyeBallY);
+    _idParamMouthForm = CubismFramework::GetIdManager()->GetId(ParamMouthForm);
 }
 
 LAppModel::~LAppModel()
@@ -413,6 +414,10 @@ void LAppModel::Update()
         for (csmUint32 i = 0; i < _lipSyncIds.GetSize(); ++i)
         {
             _model->AddParameterValue(_lipSyncIds[i], value, 0.8f);
+        }
+        if (value > 0.001f)
+        {
+            _model->SetParameterValue(_idParamMouthForm, LAppDefine::LipSyncForm, 0.8f);
         }
     }
 

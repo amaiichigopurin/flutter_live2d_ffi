@@ -54,6 +54,7 @@ namespace LAppDefine {
     extern const csmInt32 PriorityForce;            ///< モーションの優先度定数: 3
 
     extern csmFloat32 LipSyncVolume;                ///< Flutter에서 전달한 0~1 립싱크 볼륨
+    extern csmFloat32 LipSyncForm;                  ///< Flutter에서 전달한 -1~1 입 모양
 
     // デバッグ用ログの表示
     extern const csmBool DebugLogEnable;            ///< デバッグ用ログ表示の有効・無効

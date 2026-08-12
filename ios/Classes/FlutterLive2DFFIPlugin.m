@@ -1,6 +1,7 @@
 #import "FlutterLive2DFFIPlugin.h"
 #import "FlutterLive2DDelegate.h"
 #import "Live2DPlatformViewFactory.h"
+#import <math.h>
 
 static NSString *const kLive2DChannelName = @"flutter_live2d_ffi";
 static NSString *const kLive2DViewType = @"live2d_view";
@@ -200,6 +201,24 @@ static NSString *const kLive2DViewType = @"live2d_view";
     }
     if ([call.method isEqualToString:@"nativeSetLipSyncVolume"]) {
         [self.delegate setLipSyncVolume:[args[@"volume"] floatValue]];
+        result(nil);
+        return;
+    }
+    if ([call.method isEqualToString:@"nativeSetLipSync"]) {
+        NSNumber *openNumber = args[@"open"];
+        NSNumber *formNumber = args[@"form"];
+        double open = [openNumber doubleValue];
+        double form = [formNumber doubleValue];
+        if (![openNumber isKindOfClass:[NSNumber class]] ||
+            ![formNumber isKindOfClass:[NSNumber class]] ||
+            !isfinite(open) || open < 0.0 || open > 1.0 ||
+            !isfinite(form) || form < -1.0 || form > 1.0) {
+            result([FlutterError errorWithCode:@"invalid_argument"
+                                       message:@"Lip-sync open/form values are out of range."
+                                       details:nil]);
+            return;
+        }
+        [self.delegate setLipSyncOpen:(float)open form:(float)form];
         result(nil);
         return;
     }
