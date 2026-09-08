@@ -9,7 +9,7 @@ Vulkan で実装したアプリケーションのサンプル実装です。
 | --- | --- |
 | [GLFW] | 3.4 |
 | [stb_image.h] | 2.30 |
-| [Vulkan SDK] | 1.3.296 |
+| [Vulkan SDK] | 1.4.313.0 |
 
 その他の開発環境・動作確認環境はトップディレクトリにある [README.ja.md](/README.ja.md) を参照してください。
 
@@ -97,6 +97,10 @@ Linuxでは以下のVulkanパッケージをインストールする必要があ
 | --- | --- |
 | `Ubuntu` | `vulkan-tools` `libvulkan-dev` `vulkan-validationlayers-dev` `spirv-tools` |
 | `AlmaLinux` | `vulkan-tools` `vulkan-loader-devel` `vulkan-validation-layers` |
+
+### Vulkan バリデーション層
+
+サンプルビルドでプリプロセッサマクロ `CSM_DEBUG` を定義すると、デバイス作成時に Vulkan バリデーション層が有効になります。バリデーションを有効にして動作確認する場合は、上表のとおりレイヤをインストール（Windows では Vulkan SDK の標準インストールに含まれます）し、ツールチェーンで `CSM_DEBUG` を定義してください。
 
 [GLFW]: https://github.com/glfw/glfw
 [stb_image.h]: https://github.com/nothings/stb/blob/master/stb_image.h

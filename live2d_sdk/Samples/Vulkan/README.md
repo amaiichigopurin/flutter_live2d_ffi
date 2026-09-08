@@ -9,7 +9,7 @@ This is a sample implementation of an application implemented with Vulkan.
 | --- | --- |
 | [GLFW] | 3.4 |
 | [stb_image.h] | 2.30 |
-| [Vulkan SDK] | 1.3.296 |
+| [Vulkan SDK] | 1.4.313.0 |
 
 For other development environment and operation environment, refer to [README.md](/README.md) in the top directory.
 
@@ -96,6 +96,10 @@ On Linux, the following packages must be installed
 | --- | --- |
 | `Ubuntu` | `vulkan-tools` `libvulkan-dev` `vulkan-validationlayers-dev` `spirv-tools` |
 | `AlmaLinux` | `vulkan-tools` `vulkan-loader-devel` `vulkan-validation-layers` |
+
+### Vulkan validation layers
+
+When the `CSM_DEBUG` preprocessor macro is defined for the sample build, the Vulkan validation layers are enabled at device creation. Install the validation layers (see the table above on Linux, or use a full Vulkan SDK install on Windows) and define `CSM_DEBUG` in your toolchain if you want to run with validation enabled.
 
 [GLFW]: https://github.com/glfw/glfw
 [stb_image.h]: https://github.com/nothings/stb/blob/master/stb_image.h

@@ -17,7 +17,6 @@ LAppSpriteShader::LAppSpriteShader()
     : _shaderEffect(nullptr)
     , _vertexFormat(nullptr)
 {
-    CreateShader();
 }
 
 LAppSpriteShader::~LAppSpriteShader()
@@ -31,6 +30,7 @@ bool LAppSpriteShader::CreateShader()
     ReleaseShader();
 
     // ファイル読み込み
+    Csm::csmByte* shaderBytes = NULL;
     const char* shaderCode;
     Csm::csmSizeInt shaderSize;
     {
@@ -39,7 +39,8 @@ bool LAppSpriteShader::CreateShader()
         shaderFileName += LAppDefine::ShaderName;
 
         // ファイル読み込み
-        shaderCode = reinterpret_cast<const char*>(LAppPal::LoadFileAsBytes(shaderFileName.GetRawString(), &shaderSize));
+        shaderBytes = LAppPal::LoadFileAsBytes(shaderFileName.GetRawString(), &shaderSize);
+        shaderCode = reinterpret_cast<const char*>(shaderBytes);
     }
 
     // シェーダー作成
@@ -66,6 +67,8 @@ bool LAppSpriteShader::CreateShader()
             break;
         }
     } while(0);
+
+    LAppPal::ReleaseBytes(shaderBytes);
 
     if (FAILED(result)) {
         return false;

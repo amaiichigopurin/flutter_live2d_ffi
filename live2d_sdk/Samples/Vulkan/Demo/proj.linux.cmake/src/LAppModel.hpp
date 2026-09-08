@@ -8,18 +8,18 @@
 #pragma once
 
 #include <CubismFramework.hpp>
-#include <Model/CubismUserModel.hpp>
 #include <ICubismModelSetting.hpp>
 #include <Type/csmRectF.hpp>
-#include <Rendering/Vulkan/CubismOffscreenSurface_Vulkan.hpp>
-#include "LAppWavFileHandler.hpp"
+#include <Rendering/Vulkan/CubismRenderTarget_Vulkan.hpp>
+#include "LAppWavFileHandler_Common.hpp"
+#include "LAppModel_Common.hpp"
 
 /**
  * @brief ユーザーが実際に使用するモデルの実装クラス<br>
  *         モデル生成、機能コンポーネント生成、更新処理とレンダリングの呼び出しを行う。
  *
  */
-class LAppModel : public Csm::CubismUserModel
+class LAppModel : public LAppModel_Common
 {
 public:
     /**
@@ -120,7 +120,7 @@ public:
     /**
      * @brief   別ターゲットに描画する際に使用するバッファの取得
      */
-    Csm::Rendering::CubismOffscreenSurface_Vulkan& GetRenderBuffer();
+    Csm::Rendering::CubismRenderTarget_Vulkan& GetRenderBuffer();
 
 protected:
     /**
@@ -191,9 +191,10 @@ private:
     const Csm::CubismId* _idParamBodyAngleX; ///< パラメータID: ParamBodyAngleX
     const Csm::CubismId* _idParamEyeBallX; ///< パラメータID: ParamEyeBallX
     const Csm::CubismId* _idParamEyeBallY; ///< パラメータID: ParamEyeBallXY
+    Csm::csmBool _motionUpdated; ///< モーション更新フラグ
 
-    LAppWavFileHandler _wavFileHandler; ///< wavファイルハンドラ
+    LAppWavFileHandler_Common _wavFileHandler; ///< wavファイルハンドラ
 
-    Csm::Rendering::CubismOffscreenSurface_Vulkan _renderBuffer;   ///< フレームバッファ以外の描画先
+    Csm::Rendering::CubismRenderTarget_Vulkan _renderBuffer;   ///< フレームバッファ以外の描画先
     Csm::csmVector<Csm::csmUint32> _bindTextureId; ///< テクスチャID
 };

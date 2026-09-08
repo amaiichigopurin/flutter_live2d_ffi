@@ -18,6 +18,7 @@
 #include "LAppDelegate.hpp"
 #include "LAppModel.hpp"
 #include "LAppView.hpp"
+#include <Rendering/Vulkan/CubismDeviceInfo_Vulkan.hpp>
 
 using namespace Csm;
 using namespace LAppDefine;
@@ -76,6 +77,7 @@ LAppLive2DManager::~LAppLive2DManager()
 {
     ReleaseAllModel();
     delete _viewMatrix;
+    Csm::Rendering::CubismDeviceInfo_Vulkan::ReleaseAllDeviceInfo();
 }
 
 void LAppLive2DManager::ReleaseAllModel()
@@ -155,6 +157,16 @@ LAppModel* LAppLive2DManager::GetModel(csmUint32 no) const
     return NULL;
 }
 
+void LAppLive2DManager::SetRenderTargetSize(Csm::csmUint32 width, Csm::csmUint32 height)
+{
+    for(csmUint32 i = 0; i < _models.GetSize(); i++)
+    {
+        LAppModel* model = GetModel(i);
+
+        model->SetRenderTargetSize(width, height);
+    }
+}
+
 void LAppLive2DManager::OnDrag(csmFloat32 x, csmFloat32 y) const
 {
     for (csmUint32 i = 0; i < _models.GetSize(); i++)
@@ -199,6 +211,10 @@ void LAppLive2DManager::OnUpdate() const
     glfwGetWindowSize(LAppDelegate::GetInstance()->GetWindow(), &width, &height);
 
     VulkanManager* vulkanManager = VulkanManager::GetInstance();
+    Csm::Rendering::CubismDeviceInfo_Vulkan* deviceInfo = Csm::Rendering::CubismDeviceInfo_Vulkan::GetDeviceInfo(vulkanManager->GetDevice());
+
+    // モデルで使用するオフスクリーン管理の開始処理
+    deviceInfo->GetOffscreenManager()->BeginFrameProcess();
 
     csmUint32 modelCount = _models.GetSize();
     for (csmUint32 i = 0; i < modelCount; ++i)
@@ -234,6 +250,11 @@ void LAppLive2DManager::OnUpdate() const
         model->Draw(projection);///< 参照渡しなのでprojectionは変質する
         LAppDelegate::GetInstance()->GetView()->PostModelDraw(*model);
     }
+    // モデルで使用するオフスクリーン管理の終了処理
+    deviceInfo->GetOffscreenManager()->EndFrameProcess();
+    // もし余っているオフスクリーンのリソースを解放したい場合に行う処理
+    deviceInfo->GetOffscreenManager()->ReleaseStaleRenderTextures();
+
 }
 
 void LAppLive2DManager::NextScene()

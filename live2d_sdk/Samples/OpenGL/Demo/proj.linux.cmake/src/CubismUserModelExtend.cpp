@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright(c) Live2D Inc. All rights reserved.
  *
  * Use of this source code is governed by the Live2D Open Software license
@@ -13,6 +13,7 @@
 #include <Physics/CubismPhysics.hpp>
 #include <CubismDefaultParameterId.hpp>
 #include <Rendering/OpenGL/CubismRenderer_OpenGLES2.hpp>
+#include <Rendering/OpenGL/CubismOffscreenManager_OpenGLES2.hpp>
 #include <Motion/CubismMotionQueueEntry.hpp>
 #include <Id/CubismIdManager.hpp>
 
@@ -21,40 +22,25 @@
 #include "MouseActionManager.hpp"
 
 #include "CubismUserModelExtend.hpp"
+#include "Motion/CubismBreathUpdater.hpp"
+#include "Motion/CubismLookUpdater.hpp"
+#include "Motion/CubismExpressionUpdater.hpp"
+#include "Motion/CubismEyeBlinkUpdater.hpp"
+#include "Motion/CubismPhysicsUpdater.hpp"
+#include "Motion/CubismPoseUpdater.hpp"
 
 using namespace Live2D::Cubism::Framework;
 using namespace DefaultParameterId;
 using namespace LAppDefine;
 
-namespace {
-    /**
-    * @bref バッファの作成
-    *
-    * ファイルをバイトデータとして読み込む
-    */
-    csmByte* CreateBuffer(const csmChar* path, csmSizeInt* size)
-    {
-        return LAppPal::LoadFileAsBytes(path, size);
-    }
-
-    /**
-    * @bref バッファの消去
-    *
-    * バイトデータの解放
-    */
-    void DeleteBuffer(csmByte* buffer, const csmChar* path = "")
-    {
-        LAppPal::ReleaseBytes(buffer);
-    }
-}
-
 CubismUserModelExtend::CubismUserModelExtend(const std::string modelDirectoryName, const std::string _currentModelDirectory)
-    : CubismUserModel()
+    : LAppModel_Common()
     , _modelJson(NULL)
     , _userTimeSeconds(0.0f)
     , _modelDirName(modelDirectoryName)
     , _currentModelDirectory(_currentModelDirectory)
     , _textureManager(new LAppTextureManager())
+    , _motionUpdated(false)
 {
     // パラメータIDの取得
     _idParamAngleX = CubismFramework::GetIdManager()->GetId(ParamAngleX);
@@ -74,7 +60,7 @@ CubismUserModelExtend::~CubismUserModelExtend()
     delete _textureManager;
 }
 
-void CubismUserModelExtend::LoadAssets(const Csm::csmChar* fileName)
+void CubismUserModelExtend::LoadAssets(const Csm::csmChar* fileName, csmUint32 width, csmUint32 height)
 {
     csmSizeInt size;
     const csmString path = csmString(_currentModelDirectory.c_str()) + fileName;
@@ -84,10 +70,10 @@ void CubismUserModelExtend::LoadAssets(const Csm::csmChar* fileName)
     DeleteBuffer(buffer, path.GetRawString());
 
     // モデルの生成
-    SetupModel();
+    SetupModel(width, height);
 }
 
-void CubismUserModelExtend::SetupModel()
+void CubismUserModelExtend::SetupModel(csmUint32 width, csmUint32 height)
 {
     _updating = true;
     _initialized = false;
@@ -132,6 +118,10 @@ void CubismUserModelExtend::SetupModel()
             DeleteBuffer(buffer, path.GetRawString());
         }
     }
+    {
+        CubismExpressionUpdater* expression = CSM_NEW CubismExpressionUpdater(*_expressionManager);
+        _updateScheduler.AddUpdatableList(expression);
+    }
 
     //ポーズデータの読み込み
     if (strcmp(_modelJson->GetPoseFileName(), ""))
@@ -143,16 +133,28 @@ void CubismUserModelExtend::SetupModel()
         LoadPose(buffer, size);
         DeleteBuffer(buffer, path.GetRawString());
     }
+    if (_pose != nullptr)
+    {
+        CubismPoseUpdater* pose = CSM_NEW CubismPoseUpdater(*_pose);
+        _updateScheduler.AddUpdatableList(pose);
+    }
 
     // 物理演算データの読み込み
-    if (strcmp(_modelJson->GetPhysicsFileName(), ""))
     {
-        csmString path = _modelJson->GetPhysicsFileName();
-        path = csmString(_currentModelDirectory.c_str()) + path;
+        if (strcmp(_modelJson->GetPhysicsFileName(), ""))
+        {
+            csmString path = _modelJson->GetPhysicsFileName();
+            path = csmString(_currentModelDirectory.c_str()) + path;
 
-        buffer = CreateBuffer(path.GetRawString(), &size);
-        LoadPhysics(buffer, size);
-        DeleteBuffer(buffer, path.GetRawString());
+            buffer = CreateBuffer(path.GetRawString(), &size);
+            LoadPhysics(buffer, size);
+            DeleteBuffer(buffer, path.GetRawString());
+        }
+        if (_physics != nullptr)
+        {
+            CubismPhysicsUpdater* physics = CSM_NEW CubismPhysicsUpdater(*_physics);
+            _updateScheduler.AddUpdatableList(physics);
+        }
     }
 
     // モデルに付属するユーザーデータの読み込み
@@ -164,6 +166,27 @@ void CubismUserModelExtend::SetupModel()
         LoadUserData(buffer, size);
         DeleteBuffer(buffer, path.GetRawString());
     }
+
+    // Look
+    {
+        _look = CubismLook::Create();
+
+        csmVector<CubismLook::LookParameterData> lookParameters;
+
+        lookParameters.PushBack(CubismLook::LookParameterData(_idParamAngleX, 30.0f));
+        lookParameters.PushBack(CubismLook::LookParameterData(_idParamAngleY, 0.0f, 30.0f));
+        lookParameters.PushBack(CubismLook::LookParameterData(_idParamAngleZ, 0.0f, 0.0f, -30.0f));
+        lookParameters.PushBack(CubismLook::LookParameterData(_idParamBodyAngleX, 10.0f));
+        lookParameters.PushBack(CubismLook::LookParameterData(_idParamEyeBallX, 1.0f));
+        lookParameters.PushBack(CubismLook::LookParameterData(_idParamEyeBallY, 0.0f, 1.0f));
+
+        _look->SetParameters(lookParameters);
+
+        CubismLookUpdater* look = CSM_NEW CubismLookUpdater(*_look, *_dragManager);
+        _updateScheduler.AddUpdatableList(look);
+    }
+
+    _updateScheduler.SortUpdatableList();
 
     // Layout
     csmMap<csmString, csmFloat32> layout;
@@ -185,7 +208,7 @@ void CubismUserModelExtend::SetupModel()
     _motionManager->StopAllMotions();
 
     // レンダラの作成
-    CreateRenderer();
+    CreateRenderer(width, height);
 
     // テクスチャのセットアップ
     SetupTextures();
@@ -246,6 +269,8 @@ void CubismUserModelExtend::ReleaseModelSetting()
     _expressions.Clear();
 
     delete(_modelJson);
+
+    Csm::Rendering::CubismOffscreenManager_OpenGLES2::ReleaseInstance();
 }
 
 /**
@@ -313,13 +338,8 @@ void CubismUserModelExtend::ModelParamUpdate()
     const Csm::csmFloat32 deltaTimeSeconds = LAppPal::GetDeltaTime();
     _userTimeSeconds += deltaTimeSeconds;
 
-    // ドラッグ情報を更新
-    _dragManager->Update(deltaTimeSeconds);
-    _dragX = _dragManager->GetX();
-    _dragY = _dragManager->GetY();
-
     // モーションによるパラメータ更新の有無
-    Csm::csmBool motionUpdated = false;
+    _motionUpdated = false;
 
     //-----------------------------------------------------------------
     // 前回セーブされた状態をロード
@@ -333,46 +353,14 @@ void CubismUserModelExtend::ModelParamUpdate()
     else
     {
         // モーションを更新し、パラメータを反映
-        motionUpdated = _motionManager->UpdateMotion(_model, deltaTimeSeconds);
+        _motionUpdated = _motionManager->UpdateMotion(_model, deltaTimeSeconds);
     }
 
     // 状態を保存
     _model->SaveParameters();
     //-----------------------------------------------------------------
 
-    if (_expressionManager)
-    {
-        // 表情でパラメータ更新（相対変化）
-        _expressionManager->UpdateMotion(_model, deltaTimeSeconds);
-    }
-
-    //ドラッグによる変化
-    /**
-    *ドラッグによる顔の向きの調整
-    * -30から30の値を加える
-    */
-    _model->AddParameterValue(_idParamAngleX, _dragX * 30.0f);
-    _model->AddParameterValue(_idParamAngleY, _dragY * 30.0f);
-    _model->AddParameterValue(_idParamAngleZ, _dragX * _dragY * -30.0f);
-
-    //ドラッグによる体の向きの調整
-    _model->AddParameterValue(_idParamBodyAngleX, _dragX * 10.0f); // -10から10の値を加える
-
-    //ドラッグによる目の向きの調整
-    _model->AddParameterValue(_idParamEyeBallX, _dragX); // -1から1の値を加える
-    _model->AddParameterValue(_idParamEyeBallY, _dragY);
-
-    // 物理演算の設定
-    if (_physics)
-    {
-        _physics->Evaluate(_model, deltaTimeSeconds);
-    }
-
-    // ポーズの設定
-    if (_pose)
-    {
-        _pose->UpdateParameters(_model, deltaTimeSeconds);
-    }
+    _updateScheduler.OnLateUpdate(_model, deltaTimeSeconds);
 
     // モデルのパラメータ情報を更新
     _model->Update();
@@ -385,6 +373,9 @@ void CubismUserModelExtend::Draw(Csm::CubismMatrix44& matrix)
         return;
     }
 
+    // モデルで使用するオフスクリーン管理の開始処理
+    Csm::Rendering::CubismOffscreenManager_OpenGLES2::GetInstance()->BeginFrameProcess();
+
     // 現在の行列に行列を乗算
     matrix.MultiplyByMatrix(_modelMatrix);
 
@@ -393,6 +384,11 @@ void CubismUserModelExtend::Draw(Csm::CubismMatrix44& matrix)
 
     // モデルの描画を命令・実行する
     GetRenderer<Csm::Rendering::CubismRenderer_OpenGLES2>()->DrawModel();
+
+    // モデルで使用するオフスクリーン管理の終了処理
+    Csm::Rendering::CubismOffscreenManager_OpenGLES2::GetInstance()->EndFrameProcess();
+    // もし余っているオフスクリーンのリソースを解放したい場合行う処理
+    Csm::Rendering::CubismOffscreenManager_OpenGLES2::GetInstance()->ReleaseStaleRenderTextures();
 }
 
 void CubismUserModelExtend::SetupTextures()

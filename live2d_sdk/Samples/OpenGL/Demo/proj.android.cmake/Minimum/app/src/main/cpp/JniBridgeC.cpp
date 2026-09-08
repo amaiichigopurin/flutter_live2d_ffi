@@ -35,7 +35,7 @@ jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved)
         return JNI_ERR;
     }
 
-    jclass clazz = env->FindClass("com/glitch9/flutter_live2d_ffi/JniBridgeJava");
+    jclass clazz = env->FindClass("com/live2d/demo/JniBridgeJava");
     g_JniBridgeJavaClass = reinterpret_cast<jclass>(env->NewGlobalRef(clazz));
     g_LoadFileMethodId = env->GetStaticMethodID(g_JniBridgeJavaClass, "LoadFile", "(Ljava/lang/String;)[B");
     g_MoveTaskToBackMethodId = env->GetStaticMethodID(g_JniBridgeJavaClass, "MoveTaskToBack", "()V");
@@ -81,61 +81,61 @@ void JniBridgeC::MoveTaskToBack()
 extern "C"
 {
     JNIEXPORT void JNICALL
-    Java_com_glitch9_flutter_1live2d_1ffi_JniBridgeJava_nativeOnStart(JNIEnv *env, jclass type)
+    Java_com_live2d_demo_JniBridgeJava_nativeOnStart(JNIEnv *env, jclass type)
     {
         LAppMinimumDelegate::GetInstance()->OnStart();
     }
 
     JNIEXPORT void JNICALL
-    Java_com_glitch9_flutter_1live2d_1ffi_JniBridgeJava_nativeOnPause(JNIEnv *env, jclass type)
+    Java_com_live2d_demo_JniBridgeJava_nativeOnPause(JNIEnv *env, jclass type)
     {
         LAppMinimumDelegate::GetInstance()->OnPause();
     }
 
     JNIEXPORT void JNICALL
-    Java_com_glitch9_flutter_1live2d_1ffi_JniBridgeJava_nativeOnStop(JNIEnv *env, jclass type)
+    Java_com_live2d_demo_JniBridgeJava_nativeOnStop(JNIEnv *env, jclass type)
     {
         LAppMinimumDelegate::GetInstance()->OnStop();
     }
 
     JNIEXPORT void JNICALL
-    Java_com_glitch9_flutter_1live2d_1ffi_JniBridgeJava_nativeOnDestroy(JNIEnv *env, jclass type)
+    Java_com_live2d_demo_JniBridgeJava_nativeOnDestroy(JNIEnv *env, jclass type)
     {
         LAppMinimumDelegate::GetInstance()->OnDestroy();
     }
 
     JNIEXPORT void JNICALL
-    Java_com_glitch9_flutter_1live2d_1ffi_JniBridgeJava_nativeOnSurfaceCreated(JNIEnv *env, jclass type)
+    Java_com_live2d_demo_JniBridgeJava_nativeOnSurfaceCreated(JNIEnv *env, jclass type)
     {
         LAppMinimumDelegate::GetInstance()->OnSurfaceCreate();
     }
 
     JNIEXPORT void JNICALL
-    Java_com_glitch9_flutter_1live2d_1ffi_JniBridgeJava_nativeOnSurfaceChanged(JNIEnv *env, jclass type, jint width, jint height)
+    Java_com_live2d_demo_JniBridgeJava_nativeOnSurfaceChanged(JNIEnv *env, jclass type, jint width, jint height)
     {
         LAppMinimumDelegate::GetInstance()->OnSurfaceChanged(width, height);
     }
 
     JNIEXPORT void JNICALL
-    Java_com_glitch9_flutter_1live2d_1ffi_JniBridgeJava_nativeOnDrawFrame(JNIEnv *env, jclass type)
+    Java_com_live2d_demo_JniBridgeJava_nativeOnDrawFrame(JNIEnv *env, jclass type)
     {
         LAppMinimumDelegate::GetInstance()->Run();
     }
 
     JNIEXPORT void JNICALL
-    Java_com_glitch9_flutter_1live2d_1ffi_JniBridgeJava_nativeOnTouchesBegan(JNIEnv *env, jclass type, jfloat pointX, jfloat pointY)
+    Java_com_live2d_demo_JniBridgeJava_nativeOnTouchesBegan(JNIEnv *env, jclass type, jfloat pointX, jfloat pointY)
     {
         LAppMinimumDelegate::GetInstance()->OnTouchBegan(pointX, pointY);
     }
 
     JNIEXPORT void JNICALL
-    Java_com_glitch9_flutter_1live2d_1ffi_JniBridgeJava_nativeOnTouchesEnded(JNIEnv *env, jclass type, jfloat pointX, jfloat pointY)
+    Java_com_live2d_demo_JniBridgeJava_nativeOnTouchesEnded(JNIEnv *env, jclass type, jfloat pointX, jfloat pointY)
     {
         LAppMinimumDelegate::GetInstance()->OnTouchEnded(pointX, pointY);
     }
 
     JNIEXPORT void JNICALL
-    Java_com_glitch9_flutter_1live2d_1ffi_JniBridgeJava_nativeOnTouchesMoved(JNIEnv *env, jclass type, jfloat pointX, jfloat pointY)
+    Java_com_live2d_demo_JniBridgeJava_nativeOnTouchesMoved(JNIEnv *env, jclass type, jfloat pointX, jfloat pointY)
     {
         LAppMinimumDelegate::GetInstance()->OnTouchMoved(pointX, pointY);
     }

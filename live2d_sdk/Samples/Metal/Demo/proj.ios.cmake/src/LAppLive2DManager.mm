@@ -10,12 +10,12 @@
 #import <stdlib.h>
 #import <Foundation/Foundation.h>
 #import "AppDelegate.h"
+#import "SceneDelegate.h"
 #import "ViewController.h"
 #import "LAppModel.h"
 #import "LAppDefine.h"
 #import "LAppPal.h"
 #import <Rendering/Metal/CubismRenderer_Metal.hpp>
-#import "Rendering/Metal/CubismRenderingInstanceSingleton_Metal.h"
 
 @interface LAppLive2DManager()
 
@@ -80,6 +80,7 @@ Csm::csmString GetPath(CFURLRef url)
     self = [super init];
     if ( self ) {
         _renderBuffer = nil;
+        _modelSprite = nil;
         _sprite = nil;
         _viewMatrix = nil;
         _sceneIndex = 0;
@@ -104,7 +105,7 @@ Csm::csmString GetPath(CFURLRef url)
 {
     if (_renderBuffer)
     {
-        _renderBuffer->DestroyOffscreenSurface();
+        _renderBuffer->DestroyRenderTarget();
         delete _renderBuffer;
         _renderBuffer = NULL;
     }
@@ -115,14 +116,22 @@ Csm::csmString GetPath(CFURLRef url)
         _renderPassDescriptor = nil;
     }
 
+    if (_modelSprite != nil)
+    {
+        [_modelSprite release];
+        _modelSprite = nil;
+    }
+
     if (_sprite != nil)
     {
-        [_sprite release];
+       [_sprite release];
         _sprite = nil;
     }
 
     delete _viewMatrix;
     _viewMatrix = nil;
+
+    Csm::Rendering::CubismDeviceInfo_Metal::ReleaseAllDeviceInfo();
 
     [self releaseAllModel];
     [super dealloc];
@@ -171,6 +180,15 @@ Csm::csmString GetPath(CFURLRef url)
     return nil;
 }
 
+- (void)setRenderTargetSize:(Csm::csmUint32)width height:(Csm::csmUint32)height
+{
+    for(Csm::csmUint32 i = 0; i < _models.GetSize(); i++)
+    {
+        LAppModel* model = [self getModel:i];
+        model->SetRenderTargetSize(width, height);
+    }
+}
+
 - (void)onDrag:(Csm::csmFloat32)x floatY:(Csm::csmFloat32)y
 {
     for (Csm::csmUint32 i = 0; i < _models.GetSize(); i++)
@@ -182,6 +200,14 @@ Csm::csmString GetPath(CFURLRef url)
 
 - (void)onTap:(Csm::csmFloat32)x floatY:(Csm::csmFloat32)y;
 {
+    AppDelegate *appDelegate = (AppDelegate *) [[UIApplication sharedApplication] delegate];
+    SceneDelegate* sceneDelegate = [appDelegate getActiveSceneDelegate];
+    ViewController* view = [sceneDelegate viewController];
+    int width = [view getWindowWidth];
+    int height = [view getWindowHeight];
+    float aspectRatio = static_cast<float>(width) / static_cast<float>(height);
+    float displayRatio = static_cast<float>(height) / static_cast<float>(width);
+
     if (LAppDefine::DebugLogEnable)
     {
         LAppPal::PrintLogLn("[APP]tap point: {x:%.2f y:%.2f}", x, y);
@@ -189,7 +215,19 @@ Csm::csmString GetPath(CFURLRef url)
 
     for (Csm::csmUint32 i = 0; i < _models.GetSize(); i++)
     {
-        if (_models[i]->HitTest(LAppDefine::HitAreaNameHead,x,y))
+        float canvasRatio = _models[i]->GetModel()->GetCanvasHeight() / _models[i]->GetModel()->GetCanvasWidth();
+
+        float adjustedX = x;
+        float adjustedY = y;
+
+        if (canvasRatio < displayRatio)
+        {
+            // OnUpdateでのプロジェクションスケールを打ち消してモデル座標系に変換
+            adjustedX = x / aspectRatio;
+            adjustedY = y / aspectRatio;
+        }
+
+        if (_models[i]->HitTest(LAppDefine::HitAreaNameHead,adjustedX,adjustedY))
         {
             if (LAppDefine::DebugLogEnable)
             {
@@ -197,7 +235,7 @@ Csm::csmString GetPath(CFURLRef url)
             }
             _models[i]->SetRandomExpression();
         }
-        else if (_models[i]->HitTest(LAppDefine::HitAreaNameBody, x, y))
+        else if (_models[i]->HitTest(LAppDefine::HitAreaNameBody, adjustedX, adjustedY))
         {
             if (LAppDefine::DebugLogEnable)
             {
@@ -210,19 +248,23 @@ Csm::csmString GetPath(CFURLRef url)
 
 - (void)onUpdate:(id <MTLCommandBuffer>)commandBuffer currentDrawable:(id<CAMetalDrawable>)drawable depthTexture:(id<MTLTexture>)depthTarget;
 {
-    AppDelegate* delegate = (AppDelegate*) [[UIApplication sharedApplication] delegate];
-    ViewController* view = [delegate viewController];
+    AppDelegate *appDelegate = (AppDelegate *) [[UIApplication sharedApplication] delegate];
+    SceneDelegate* sceneDelegate = [appDelegate getActiveSceneDelegate];
+    ViewController* view = [sceneDelegate viewController];
 
-    const CGFloat retinaScale = [[UIScreen mainScreen] scale];
-    // Retinaディスプレイサイズにするため倍率をかける
-    const float width = view.view.frame.size.width * retinaScale;
-    const float height = view.view.frame.size.height * retinaScale;
+    int width = [view getWindowWidth];
+    int height = [view getWindowHeight];
 
-    Csm::CubismMatrix44 projection;
+    float aspectRatio = static_cast<float>(width) / static_cast<float>(height);
+    float displayRatio = static_cast<float>(height) / static_cast<float>(width);
+
     Csm::csmUint32 modelCount = _models.GetSize();
 
-    CubismRenderingInstanceSingleton_Metal *single = [CubismRenderingInstanceSingleton_Metal sharedManager];
-    id<MTLDevice> device = [single getMTLDevice];
+    id<MTLDevice> device = [view getDevice];
+    Csm::Rendering::CubismDeviceInfo_Metal* deviceInfo = Csm::Rendering::CubismDeviceInfo_Metal::GetDeviceInfo(device);
+
+    // モデルで使用するオフスクリーン管理の開始処理
+    deviceInfo->GetOffscreenManager()->BeginFrameProcess();
 
     _renderPassDescriptor.colorAttachments[0].texture = drawable.texture;
     _renderPassDescriptor.colorAttachments[0].loadAction = MTLLoadActionLoad;
@@ -232,14 +274,34 @@ Csm::csmString GetPath(CFURLRef url)
     {
         if (!_renderBuffer)
         {
-            _renderBuffer = new Csm::Rendering::CubismOffscreenSurface_Metal;
+            _renderBuffer = new Csm::Rendering::CubismRenderTarget_Metal;
             _renderBuffer->SetMTLPixelFormat(MTLPixelFormatBGRA8Unorm);
-            _renderBuffer->SetClearColor(0.0, 0.0, 0.0, 0.0);
-            _renderBuffer->CreateOffscreenSurface(static_cast<LAppDefine::csmUint32>(width), static_cast<LAppDefine::csmUint32>(height), nil);
+            _renderBuffer->CreateRenderTarget(device, static_cast<LAppDefine::csmUint32>(width), static_cast<LAppDefine::csmUint32>(height));
 
             if (_renderTarget == SelectTarget_ViewFrameBuffer)
             {
                 _sprite = [[LAppSprite alloc] initWithMyVar:width * 0.5f Y:height * 0.5f Width:width Height:height
+                                                   MaxWidth:width MaxHeight:height Texture:_renderBuffer->GetColorBuffer()];
+                _modelSprite = [[LAppModelSprite alloc] initWithMyVar:width * 0.5f Y:height * 0.5f Width:width Height:height
+                                                   MaxWidth:width MaxHeight:height Texture:_renderBuffer->GetColorBuffer()];
+            }
+        }
+        else if (_renderBuffer->GetBufferWidth() != static_cast<LAppDefine::csmUint32>(width) ||
+                 _renderBuffer->GetBufferHeight() != static_cast<LAppDefine::csmUint32>(height))
+        {
+            // 画面サイズが変わった場合はレンダーバッファを再生成する
+            _renderBuffer->CreateRenderTarget(device, static_cast<LAppDefine::csmUint32>(width), static_cast<LAppDefine::csmUint32>(height));
+
+            if (_renderTarget == SelectTarget_ViewFrameBuffer)
+            {
+                // スプライトをレンダーバッファの新しいテクスチャで再生成する
+                [_sprite release];
+                _sprite = nil;
+                [_modelSprite release];
+                _modelSprite = nil;
+                _sprite = [[LAppSprite alloc] initWithMyVar:width * 0.5f Y:height * 0.5f Width:width Height:height
+                                                   MaxWidth:width MaxHeight:height Texture:_renderBuffer->GetColorBuffer()];
+                _modelSprite = [[LAppModelSprite alloc] initWithMyVar:width * 0.5f Y:height * 0.5f Width:width Height:height
                                                    MaxWidth:width MaxHeight:height Texture:_renderBuffer->GetColorBuffer()];
             }
         }
@@ -253,9 +315,12 @@ Csm::csmString GetPath(CFURLRef url)
         //画面クリア
         id<MTLRenderCommandEncoder> renderEncoder = [commandBuffer renderCommandEncoderWithDescriptor:_renderBuffer->GetRenderPassDescriptor()];
         [renderEncoder endEncoding];
-    }
 
-    Csm::Rendering::CubismRenderer_Metal::StartFrame(device, commandBuffer, _renderPassDescriptor);
+        if (_renderTarget == SelectTarget_ViewFrameBuffer)
+        {
+            _renderPassDescriptor.colorAttachments[0].loadAction = MTLLoadActionLoad;
+        }
+    }
 
     for (Csm::csmUint32 i = 0; i < modelCount; ++i)
     {
@@ -267,15 +332,32 @@ Csm::csmString GetPath(CFURLRef url)
             continue;
         }
 
-        if (model->GetModel()->GetCanvasWidth() > 1.0f && width < height)
+        Csm::CubismMatrix44 projection;
+
+        model->GetRenderer<Csm::Rendering::CubismRenderer_Metal>()->StartFrame(commandBuffer, _renderPassDescriptor);
+        if (_renderTarget != SelectTarget_None)
         {
-            // 横に長いモデルを縦長ウィンドウに表示する際モデルの横サイズでscaleを算出する
-            model->GetModelMatrix()->SetWidth(2.0f);
-            projection.Scale(1.0f, static_cast<float>(width) / static_cast<float>(height));
+            MTLViewport viewport = {0, 0, static_cast<double>(width), static_cast<double>(height), 0.0, 1.0};
+            model->GetRenderer<Csm::Rendering::CubismRenderer_Metal>()->SetRenderViewport(viewport);
         }
         else
         {
-            projection.Scale(static_cast<float>(height) / static_cast<float>(width), 1.0f);
+            MTLViewport safeAreaViewport = [view getSafeAreaViewport];
+            model->GetRenderer<Csm::Rendering::CubismRenderer_Metal>()->SetRenderViewport(safeAreaViewport);
+        }
+
+        float canvasRatio = model->GetModel()->GetCanvasHeight() / model->GetModel()->GetCanvasWidth();
+        if (canvasRatio < displayRatio)
+        {
+            // 横長モデルを幅に合わせて縦方向のスケールを調整
+            model->GetModelMatrix()->SetWidth(2.0f);
+            projection.Scale(1.0f, aspectRatio);
+        }
+        else
+        {
+            // 縦長モデルを高さに合わせて横方向のスケールを調整
+            model->GetModelMatrix()->SetHeight(2.0f);
+            projection.Scale(1.0f / aspectRatio, 1.0f);
         }
 
         // 必要があればここで乗算
@@ -286,24 +368,33 @@ Csm::csmString GetPath(CFURLRef url)
 
         if (_renderTarget == SelectTarget_ModelFrameBuffer)
         {
-            Csm::Rendering::CubismOffscreenSurface_Metal& useTarget = model->GetRenderBuffer();
+            Csm::Rendering::CubismRenderTarget_Metal& useTarget = model->GetRenderBuffer();
 
             if (!useTarget.IsValid())
             {// 描画ターゲット内部未作成の場合はここで作成
                 // モデル描画キャンバス
                 useTarget.SetMTLPixelFormat(MTLPixelFormatBGRA8Unorm);
-                useTarget.CreateOffscreenSurface(static_cast<LAppDefine::csmUint32>(width), static_cast<LAppDefine::csmUint32>(height));
+                useTarget.CreateRenderTarget(device, static_cast<LAppDefine::csmUint32>(width), static_cast<LAppDefine::csmUint32>(height));
             }
+            else if (useTarget.GetBufferWidth() != static_cast<LAppDefine::csmUint32>(width) || useTarget.GetBufferHeight() != static_cast<LAppDefine::csmUint32>(height))
+            {
+                useTarget.CreateRenderTarget(device, static_cast<LAppDefine::csmUint32>(width), static_cast<LAppDefine::csmUint32>(height));
+            }
+
             _renderPassDescriptor.colorAttachments[0].texture = useTarget.GetColorBuffer();
             _renderPassDescriptor.colorAttachments[0].loadAction = MTLLoadActionClear;
 
-            Csm::Rendering::CubismRenderer_Metal::StartFrame(device, commandBuffer, _renderPassDescriptor);
+            //画面クリア
+            id<MTLRenderCommandEncoder> renderEncoder = [commandBuffer renderCommandEncoderWithDescriptor:_renderPassDescriptor];
+            [renderEncoder endEncoding];
+
+            _renderPassDescriptor.colorAttachments[0].loadAction = MTLLoadActionLoad;
         }
 
         model->Update();
         model->Draw(projection);///< 参照渡しなのでprojectionは変質する
 
-        if (_renderTarget == SelectTarget_ViewFrameBuffer && _renderBuffer && _sprite)
+        if (_renderTarget == SelectTarget_ViewFrameBuffer && _renderBuffer && _modelSprite)
         {
             MTLRenderPassDescriptor *renderPassDescriptor = [[[MTLRenderPassDescriptor alloc] init] autorelease];
             renderPassDescriptor.colorAttachments[0].texture = drawable.texture;
@@ -311,8 +402,13 @@ Csm::csmString GetPath(CFURLRef url)
             renderPassDescriptor.colorAttachments[0].storeAction = MTLStoreActionStore;
             renderPassDescriptor.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1);
             id<MTLRenderCommandEncoder> renderEncoder = [commandBuffer renderCommandEncoderWithDescriptor:renderPassDescriptor];
-            [_sprite SetColor:1.0f g:1.0f b:1.0f a:0.25f];
-            [_sprite renderImmidiate:renderEncoder];
+
+            MTLViewport safeAreaViewport = [view getSafeAreaViewport];
+            [renderEncoder setViewport:safeAreaViewport];
+
+            float alpha = 0.4f;
+            [_modelSprite SetColor:1.0f * alpha g:1.0f * alpha b:1.0f * alpha a:alpha];
+            [_modelSprite renderImmidiate:renderEncoder];
             [renderEncoder endEncoding];
         }
 
@@ -331,16 +427,24 @@ Csm::csmString GetPath(CFURLRef url)
             renderPassDescriptor.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1);
             id<MTLRenderCommandEncoder> renderEncoder = [commandBuffer renderCommandEncoderWithDescriptor:renderPassDescriptor];
 
-            Csm::Rendering::CubismOffscreenSurface_Metal& useTarget = model->GetRenderBuffer();
-            LAppSprite* depthSprite = [[LAppSprite alloc] initWithMyVar:width * 0.5f Y:height * 0.5f Width:width Height:height
+            MTLViewport safeAreaViewport = [view getSafeAreaViewport];
+            [renderEncoder setViewport:safeAreaViewport];
+
+            Csm::Rendering::CubismRenderTarget_Metal& useTarget = model->GetRenderBuffer();
+            LAppModelSprite* depthSprite = [[LAppModelSprite alloc] initWithMyVar:width * 0.5f Y:height * 0.5f Width:width Height:height
                                                                MaxWidth:width MaxHeight:height Texture:useTarget.GetColorBuffer()];
             float a = i < 1 ? 1.0f : model->GetOpacity(); // 片方のみ不透明度を取得できるようにする
-            [depthSprite SetColor:1.0f g:1.0f b:1.0f a:a];
+            [depthSprite SetColor:1.0f * a g:1.0f * a b:1.0f * a a:a];
             [depthSprite renderImmidiate:renderEncoder];
             [renderEncoder endEncoding];
-            [depthSprite dealloc];
+            [depthSprite release];
         }
     }
+
+    // モデルで使用するオフスクリーン管理の終了処理
+    deviceInfo->GetOffscreenManager()->EndFrameProcess();
+    // もし余っているオフスクリーンのリソースを解放したい場合行う処理
+    deviceInfo->GetOffscreenManager()->ReleaseStaleRenderTextures();
 }
 
 - (void)nextScene;
@@ -400,8 +504,9 @@ Csm::csmString GetPath(CFURLRef url)
         float clearColorG = 0.0f;
         float clearColorB = 0.0f;
 
-        AppDelegate* delegate = (AppDelegate*) [[UIApplication sharedApplication] delegate];
-        ViewController* view = [delegate viewController];
+        AppDelegate *appDelegate = (AppDelegate *) [[UIApplication sharedApplication] delegate];
+        SceneDelegate* sceneDelegate = [appDelegate getActiveSceneDelegate];
+        ViewController* view = [sceneDelegate viewController];
 
         [self SwitchRenderingTarget:useRenderTarget];
         [self SetRenderTargetClearColor:clearColorR g:clearColorG b:clearColorB];

@@ -8,6 +8,7 @@
 #pragma once
 
 #include <wrl/client.h>
+#include <tchar.h>
 
 #include "CubismTextureManager.hpp"
 #include "CubismUserModelExtend.hpp"
@@ -78,7 +79,7 @@ public:
     */
     bool CheckFullScreen(D3DFORMAT format, UINT width, UINT height);
 
-    const LPCSTR ClassName = "Cubism DirectX9 Sample";
+    const LPCTSTR ClassName = _T("Cubism DirectX9 Sample");
     const csmInt32 BackBufferNum = 1; // バックバッファ枚数
 
     enum LostStep
@@ -118,11 +119,16 @@ private:
 
     /**
     * @brief   デバイスロスト復帰時の対応
+    *
+    * @param[in]   width       ウインドウの幅
+    * @param[in]   height      ウインドウの高さ
     */
-    void RestoreDeviceLost(LPDIRECT3DDEVICE9 device);
+    void RestoreDeviceLost(LPDIRECT3DDEVICE9 device, Csm::csmUint32 width, Csm::csmUint32 height);
 
     /**
     * @brief   デバイスロスト時の対応
+    *
+    * @param[in]   device      使用デバイス
     */
-    void OnDeviceLost();
+    void OnDeviceLost(LPDIRECT3DDEVICE9 device);
 };

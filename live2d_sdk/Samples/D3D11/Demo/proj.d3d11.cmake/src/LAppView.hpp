@@ -9,20 +9,23 @@
 
 #include <Rendering/D3D11/CubismNativeInclude_D3D11.hpp>
 #include <Type/csmVector.hpp>
-#include <Rendering/D3D11/CubismOffscreenSurface_D3D11.hpp>
+#include <Rendering/D3D11/CubismRenderTarget_D3D11.hpp>
 #include <Math/CubismMatrix44.hpp>
 #include <Math/CubismViewMatrix.hpp>
 #include "CubismFramework.hpp"
 
-class TouchManager;
+#include "LAppView_Common.hpp"
+
+class TouchManager_Common;
 class LAppSprite;
 class LAppSpriteShader;
+class LAppModelSpriteShader;
 class LAppModel;
 
 /**
 * @brief 描画クラス
 */
-class LAppView
+class LAppView : public LAppView_Common
 {
 public:
 
@@ -49,7 +52,7 @@ public:
     /**
     * @brief 初期化する。
     */
-    void Initialize();
+    virtual void Initialize(int width, int height) override;
 
     /**
     * @brief 描画する。
@@ -96,34 +99,6 @@ public:
     void OnTouchesEnded(float pointX, float pointY) const;
 
     /**
-    * @brief X座標をView座標に変換する。
-    *
-    * @param[in]       deviceX            デバイスX座標
-    */
-    float TransformViewX(float deviceX) const;
-
-    /**
-    * @brief Y座標をView座標に変換する。
-    *
-    * @param[in]       deviceY            デバイスY座標
-    */
-    float TransformViewY(float deviceY) const;
-
-    /**
-    * @brief X座標をScreen座標に変換する。
-    *
-    * @param[in]       deviceX            デバイスX座標
-    */
-    float TransformScreenX(float deviceX) const;
-
-    /**
-    * @brief Y座標をScreen座標に変換する。
-    *
-    * @param[in]       deviceY            デバイスY座標
-    */
-    float TransformScreenY(float deviceY) const;
-
-    /**
      * @brief   モデル1体を描画する直前にコールされる
      */
     void PreModelDraw(LAppModel& refModel);
@@ -155,12 +130,10 @@ public:
     /**
      * @brief   内部レンダリングバッファの破棄
      */
-    void DestroyOffscreenSurface();
+    void DestroyRenderTarget();
 
 private:
-    TouchManager* _touchManager;                 ///< タッチマネージャー
-    Csm::CubismMatrix44* _deviceToScreen;    ///< デバイスからスクリーンへの行列
-    Csm::CubismViewMatrix* _viewMatrix;      ///< viewMatrix
+    TouchManager_Common* _touchManager;                 ///< タッチマネージャー
 
     LAppSprite* _back;                       ///< 背景画像
     LAppSprite* _gear;                       ///< ギア画像
@@ -168,9 +141,10 @@ private:
 
     // レンダリング先を別ターゲットにする方式の場合に使用
     LAppSprite* _renderSprite;                                  ///< モードによっては_renderBufferのテクスチャを描画
-    Csm::Rendering::CubismOffscreenSurface_D3D11 _renderBuffer;   ///< モードによってはCubismモデル結果をこっちにレンダリング
+    Csm::Rendering::CubismRenderTarget_D3D11 _renderBuffer;     ///< モードによってはCubismモデル結果をこっちにレンダリング
     SelectTarget _renderTarget;     ///< レンダリング先の選択肢
     float _clearColor[4];           ///< レンダリングターゲットのクリアカラー
 
-    LAppSpriteShader* _shader;      ///< スプライト用のシェーダー準備クラス
+    LAppSpriteShader* _spriteShader;      ///< スプライト用のシェーダー準備クラス
+    LAppModelSpriteShader* _modelSpriteShader; ///< モデルスプライト用のシェーダー準備クラス
 };

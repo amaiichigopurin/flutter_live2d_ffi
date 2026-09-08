@@ -13,6 +13,7 @@
 #import <string>
 #import "CubismFramework.hpp"
 #import "AppDelegate.h"
+#import "SceneDelegate.h"
 #import "LAppSprite.h"
 #import "LAppDefine.h"
 #import "LAppLive2DManager.h"
@@ -23,7 +24,7 @@
 #import "MetalUIView.h"
 #import <Math/CubismMatrix44.hpp>
 #import <Math/CubismViewMatrix.hpp>
-#import "Rendering/Metal/CubismRenderingInstanceSingleton_Metal.h"
+#import <Rendering/Metal/CubismRenderer_Metal.hpp>
 
 #define BUFFER_OFFSET(bytes) ((GLubyte *)NULL + (bytes))
 
@@ -31,13 +32,16 @@ using namespace std;
 using namespace LAppDefine;
 
 @interface ViewController ()
+@property (nonatomic) id<MTLDevice> device; //デバイス
 @property (nonatomic) LAppSprite *back; //背景画像
 @property (nonatomic) LAppSprite *gear; //歯車画像
 @property (nonatomic) LAppSprite *power; //電源画像
-@property (nonatomic) LAppSprite *renderSprite; //レンダリングターゲット描画用
+@property (nonatomic) LAppModelSprite *renderSprite; //レンダリングターゲット描画用
 @property (nonatomic) TouchManager *touchManager; ///< タッチマネージャー
 @property (nonatomic) Csm::CubismMatrix44 *deviceToScreen;///< デバイスからスクリーンへの行列
 @property (nonatomic) Csm::CubismViewMatrix *viewMatrix;
+@property (nonatomic) int windowWidth;
+@property (nonatomic) int windowHeight;
 
 @end
 
@@ -53,14 +57,23 @@ using namespace LAppDefine;
     _back = nil;
     _power = nil;
 
+    [_commandQueue release];
+    _commandQueue = nil;
+    [_depthTexture release];
+    _depthTexture = nil;
+
     MetalUIView *view = (MetalUIView*)self.view;
 
     view = nil;
 
+    [_depthTexture release];
+    _depthTexture = nil;
+    Csm::Rendering::CubismDeviceInfo_Metal::ReleaseDeviceInfo(_device);
     delete(_viewMatrix);
     _viewMatrix = nil;
     delete(_deviceToScreen);
     _deviceToScreen = nil;
+    [_touchManager release];
     _touchManager = nil;
 }
 
@@ -76,30 +89,27 @@ using namespace LAppDefine;
     [super viewDidLoad];
 
 #if TARGET_OS_MACCATALYST
-    if (AppDelegate* appDelegate = (AppDelegate*)[[UIApplication sharedApplication] delegate])
+    UIWindowScene *windowScene = (UIWindowScene *)[UIApplication sharedApplication].connectedScenes.anyObject;
+    if (windowScene)
     {
-        appDelegate.window.windowScene.titlebar.titleVisibility = UITitlebarTitleVisibilityHidden;
+        windowScene.titlebar.titleVisibility = UITitlebarTitleVisibilityHidden;
     }
 #endif
 
-    //Fremework層でもMTLDeviceを参照するためシングルトンオブジェクトに登録
-    CubismRenderingInstanceSingleton_Metal *single = [CubismRenderingInstanceSingleton_Metal sharedManager];
-    id<MTLDevice> device = MTLCreateSystemDefaultDevice();
-    [single setMTLDevice:device];
+    _device = MTLCreateSystemDefaultDevice();
 
     MetalUIView *view = (MetalUIView*)self.view;
 
     // Set the device for the layer so the layer can create drawable textures that can be rendered to
     // on this device.
-    view.metalLayer.device = device;
+    view.metalLayer.device = _device;
 
     // Set this class as the delegate to receive resize and render callbacks.
     view.delegate = self;
 
     view.metalLayer.pixelFormat = MTLPixelFormatBGRA8Unorm;
-    [single setMetalLayer:view.metalLayer];
 
-    _commandQueue = [device newCommandQueue];
+    _commandQueue = [_device newCommandQueue];
 
     _anotherTarget = false;
     _clearColorR = _clearColorG = _clearColorB = 1.0f;
@@ -114,14 +124,39 @@ using namespace LAppDefine;
     // 画面の表示の拡大縮小や移動の変換を行う行列
     _viewMatrix = new CubismViewMatrix();
 
+    // モデルロード前に必ず呼び出す必要がある
+    Csm::Rendering::CubismRenderer_Metal::SetConstantSettings(_device);
+
     [self initializeScreen];
 }
 
 - (void)initializeScreen
 {
-    CGRect screenRect = [[UIScreen mainScreen] bounds];
-    int width = screenRect.size.width;
-    int height = screenRect.size.height;
+    UIWindowScene *windowScene = (UIWindowScene *)[UIApplication sharedApplication].connectedScenes.anyObject;
+
+    if (!windowScene)
+    {
+        return;
+    }
+
+#if TARGET_OS_MACCATALYST
+    int width = self.view.bounds.size.width;
+    int height = self.view.bounds.size.height;
+#else
+    UIEdgeInsets insets = windowScene.windows.firstObject.safeAreaInsets;
+
+    int width = windowScene.screen.bounds.size.width - insets.left - insets.right;
+    int height = windowScene.screen.bounds.size.height - insets.top - insets.bottom;
+#endif
+
+    if (width <= 0 || height <= 0)
+    {
+        return;
+    }
+
+    const CGFloat retinaScale = self.traitCollection.displayScale;
+    _windowWidth = width * retinaScale;
+    _windowHeight = height * retinaScale;
 
     // 縦サイズを基準とする
     float ratio = static_cast<float>(width) / static_cast<float>(height);
@@ -162,10 +197,29 @@ using namespace LAppDefine;
 
 - (void)resizeScreen
 {
-    AppDelegate* delegate = (AppDelegate*) [[UIApplication sharedApplication] delegate];
-    ViewController* view = [delegate viewController];
-    int width = view.view.frame.size.width;
-    int height = view.view.frame.size.height;
+#if TARGET_OS_MACCATALYST
+    int width = self.view.frame.size.width;
+    int height = self.view.frame.size.height;
+#else
+    UIEdgeInsets insets = self.view.safeAreaInsets;
+    int width = self.view.frame.size.width - insets.left - insets.right;
+    int height = self.view.frame.size.height - insets.top - insets.bottom;
+#endif
+
+    if (width == 0 || height == 0)
+    {
+        return;
+    }
+
+    const CGFloat retinaScale = self.traitCollection.displayScale;
+    int newWindowWidth = width * retinaScale;
+    int newWindowHeight = height * retinaScale;
+    if (newWindowWidth == _windowWidth && newWindowHeight == _windowHeight)
+    {
+        return;
+    }
+    _windowWidth = newWindowWidth;
+    _windowHeight = newWindowHeight;
 
     // 縦サイズを基準とする
     float ratio = static_cast<float>(width) / static_cast<float>(height);
@@ -203,62 +257,92 @@ using namespace LAppDefine;
                                   ViewLogicalMaxTop
                                   );
 
-#if TARGET_OS_MACCATALYST
-    [self resizeSprite:width Height:height];
-#endif
-
+    [self resizeSprite:width height:height];
 }
 
 - (void)initializeSprite
 {
-    AppDelegate *delegate = (AppDelegate *)[[UIApplication sharedApplication] delegate];
-    ViewController* view = [delegate viewController];
-    float width = view.view.frame.size.width;
-    float height = view.view.frame.size.height;
+    UIWindowScene *windowScene = (UIWindowScene *)[UIApplication sharedApplication].connectedScenes.anyObject;
 
-    LAppTextureManager* textureManager = [delegate getTextureManager];
+    if (!windowScene)
+    {
+        return;
+    }
+
+#if TARGET_OS_MACCATALYST
+    float width = self.view.bounds.size.width;
+    float height = self.view.bounds.size.height;
+#else
+    UIEdgeInsets insets = windowScene.windows.firstObject.safeAreaInsets;
+    float width = windowScene.screen.bounds.size.width - insets.left - insets.right;
+    float height = windowScene.screen.bounds.size.height - insets.top - insets.bottom;
+#endif
+
+    LAppTextureManager* textureManager = [self.sceneDelegate getTextureManager];
     const string resourcesPath = ResourcesPath;
 
+    string imageName;
+    float x;
+    float y;
+    float fWidth;
+    float fHeight;
+    float ratio;
+
     //背景
-    string imageName = BackImageName;
-    TextureInfo* backgroundTexture = [textureManager createTextureFromPngFile:resourcesPath+imageName];
-    float x = width * 0.5f;
-    float y = height * 0.5f;
-    float fWidth = static_cast<float>(backgroundTexture->width * 2.0f);
-    float fHeight = static_cast<float>(height) * 0.95f;
-    _back = [[LAppSprite alloc] initWithMyVar:x Y:y Width:fWidth Height:fHeight MaxWidth:width MaxHeight:height Texture:backgroundTexture->id];
+    if (!_back)
+    {
+        imageName = BackImageName;
+        TextureInfo* backgroundTexture = [textureManager createTextureFromPngFile:resourcesPath+imageName];
+        x = width * 0.5f;
+        y = height * 0.5f;
+        fHeight = static_cast<float>(height) * 0.95f;
+        ratio = fHeight / static_cast<float>(backgroundTexture->height);
+        fWidth = static_cast<float>(backgroundTexture->width) * ratio;
+        _back = [[LAppSprite alloc] initWithMyVar:x Y:y Width:fWidth Height:fHeight MaxWidth:width MaxHeight:height Texture:backgroundTexture->id];
+    }
 
     //モデル変更ボタン
-    imageName = GearImageName;
-    TextureInfo* gearTexture = [textureManager createTextureFromPngFile:resourcesPath+imageName];
-    x = static_cast<float>(width - gearTexture->width * 0.5f);
-    y = static_cast<float>(height - gearTexture->height * 0.5f);
-    fWidth = static_cast<float>(gearTexture->width);
-    fHeight = static_cast<float>(gearTexture->height);
-    _gear = [[LAppSprite alloc] initWithMyVar:x Y:y Width:fWidth Height:fHeight MaxWidth:width MaxHeight:height Texture:gearTexture->id];
+    if (!_gear)
+    {
+        imageName = GearImageName;
+        TextureInfo* gearTexture = [textureManager createTextureFromPngFile:resourcesPath+imageName];
+        x = static_cast<float>(width - gearTexture->width * 0.5f);
+        y = static_cast<float>(height - gearTexture->height * 0.5f);
+        fWidth = static_cast<float>(gearTexture->width);
+        fHeight = static_cast<float>(gearTexture->height);
+        _gear = [[LAppSprite alloc] initWithMyVar:x Y:y Width:fWidth Height:fHeight MaxWidth:width MaxHeight:height Texture:gearTexture->id];
+    }
 
     //電源ボタン
-    imageName = PowerImageName;
-    TextureInfo* powerTexture = [textureManager createTextureFromPngFile:resourcesPath+imageName];
-    x = static_cast<float>(width - powerTexture->width * 0.5f);
-    y = static_cast<float>(powerTexture->height * 0.5f);
-    fWidth = static_cast<float>(powerTexture->width);
-    fHeight = static_cast<float>(powerTexture->height);
-    _power = [[LAppSprite alloc] initWithMyVar:x Y:y Width:fWidth Height:fHeight MaxWidth:width MaxHeight:height Texture:powerTexture->id];
+    if (!_power)
+    {
+        imageName = PowerImageName;
+        TextureInfo* powerTexture = [textureManager createTextureFromPngFile:resourcesPath+imageName];
+        x = static_cast<float>(width - powerTexture->width * 0.5f);
+        y = static_cast<float>(powerTexture->height * 0.5f);
+        fWidth = static_cast<float>(powerTexture->width);
+        fHeight = static_cast<float>(powerTexture->height);
+        _power = [[LAppSprite alloc] initWithMyVar:x Y:y Width:fWidth Height:fHeight MaxWidth:width MaxHeight:height Texture:powerTexture->id];
+    }
 }
 
-- (void)resizeSprite:(float)width Height:(float)height
+- (void)resizeSprite:(float)width height:(float)height
 {
-    AppDelegate *delegate = (AppDelegate *)[[UIApplication sharedApplication] delegate];
-    ViewController* view = [delegate viewController];
-    float maxWidth = view.view.frame.size.width;
-    float maxHeight = view.view.frame.size.height;
+#if TARGET_OS_MACCATALYST
+    float maxWidth = self.view.frame.size.width;
+    float maxHeight = self.view.frame.size.height;
+#else
+    UIEdgeInsets insets = self.view.safeAreaInsets;
+    float maxWidth = self.view.frame.size.width - insets.left - insets.right;
+    float maxHeight = self.view.frame.size.height - insets.top - insets.bottom;
+#endif
 
     //背景
     float x = width * 0.5f;
     float y = height * 0.5f;
-    float fWidth = static_cast<float>(_back.GetTextureId.width * 2.0f);
     float fHeight = static_cast<float>(height) * 0.95f;
+    float ratio = fHeight / static_cast<float>(_back.GetTextureId.height);
+    float fWidth = static_cast<float>(_back.GetTextureId.width) * ratio;
     [_back resizeImmidiate:x Y:y Width:fWidth Height:fHeight MaxWidth:maxWidth MaxHeight:maxHeight];
 
     //モデル変更ボタン
@@ -281,6 +365,12 @@ using namespace LAppDefine;
     UITouch *touch = [touches anyObject];
     CGPoint point = [touch locationInView:self.view];
 
+#if !TARGET_OS_MACCATALYST
+    UIEdgeInsets insets = self.view.safeAreaInsets;
+    point.x -= insets.left;
+    point.y -= insets.top;
+#endif
+
     [_touchManager touchesBegan:point.x DeciveY:point.y];
 }
 
@@ -288,6 +378,12 @@ using namespace LAppDefine;
 {
     UITouch *touch = [touches anyObject];
     CGPoint point = [touch locationInView:self.view];
+
+#if !TARGET_OS_MACCATALYST
+    UIEdgeInsets insets = self.view.safeAreaInsets;
+    point.x -= insets.left;
+    point.y -= insets.top;
+#endif
 
     float viewX = [self transformViewX:[_touchManager getX]];
     float viewY = [self transformViewY:[_touchManager getY]];
@@ -302,6 +398,11 @@ using namespace LAppDefine;
     NSLog(@"%@", touch.view);
 
     CGPoint point = [touch locationInView:self.view];
+#if !TARGET_OS_MACCATALYST
+    UIEdgeInsets insets = self.view.safeAreaInsets;
+    point.x -= insets.left;
+    point.y -= insets.top;
+#endif
     float pointY = [self transformTapY:point.y];
 
     // タッチ終了
@@ -360,10 +461,18 @@ using namespace LAppDefine;
 
 - (float)transformTapY:(float)deviceY
 {
-    AppDelegate *delegate = (AppDelegate *)[[UIApplication sharedApplication] delegate];
-    ViewController* view = [delegate viewController];
-    float height = view.view.frame.size.height;
+#if TARGET_OS_MACCATALYST
+    float height = self.view.frame.size.height;
+#else
+    UIEdgeInsets insets = self.view.safeAreaInsets;
+    float height = self.view.frame.size.height - insets.top - insets.bottom;
+#endif
     return deviceY * -1 + height;
+}
+
+- (id <MTLDevice>)getDevice
+{
+    return _device;
 }
 
 - (void)drawableResize:(CGSize)size
@@ -372,9 +481,11 @@ using namespace LAppDefine;
     depthTextureDescriptor.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
     depthTextureDescriptor.storageMode = MTLStorageModePrivate;
 
-    CubismRenderingInstanceSingleton_Metal *single = [CubismRenderingInstanceSingleton_Metal sharedManager];
-    id <MTLDevice> device = [single getMTLDevice];
-    _depthTexture = [device newTextureWithDescriptor:depthTextureDescriptor];
+    if (_depthTexture)
+    {
+        [_depthTexture release];
+    }
+    _depthTexture = [_device newTextureWithDescriptor:depthTextureDescriptor];
 
     [self resizeScreen];
 }
@@ -404,6 +515,10 @@ using namespace LAppDefine;
 
     id<MTLRenderCommandEncoder> renderEncoder = [commandBuffer renderCommandEncoderWithDescriptor:renderPassDescriptor];
 
+    // セーフエリアのみ
+    MTLViewport viewport = [self getSafeAreaViewport];
+    [renderEncoder setViewport:viewport];
+
     //モデル以外の描画
     [self renderSprite:renderEncoder];
 
@@ -419,6 +534,35 @@ using namespace LAppDefine;
 
 - (void)dealloc
 {
+    [self releaseView];
     [super dealloc];
+}
+
+- (int)getWindowWidth
+{
+    return _windowWidth;
+}
+
+- (int)getWindowHeight;
+{
+    return _windowHeight;
+}
+
+- (MTLViewport) getSafeAreaViewport
+{
+    CGFloat scale = self.traitCollection.displayScale;
+#if TARGET_OS_MACCATALYST
+    MTLViewport viewport =  {0,0,
+                             self.view.frame.size.width * scale,
+                             self.view.frame.size.height * scale,
+                             0.0,1.0};
+#else
+    UIEdgeInsets insets = self.view.safeAreaInsets;
+    MTLViewport viewport =  {insets.left * scale, insets.top * scale,
+                             (self.view.frame.size.width - insets.left - insets.right) * scale,
+                             (self.view.frame.size.height - insets.top - insets.bottom) * scale,
+                             0.0,1.0};
+#endif
+    return viewport;
 }
 @end

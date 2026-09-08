@@ -12,12 +12,11 @@
 #include <GLFW/glfw3.h>
 
 #include "LAppDefine.hpp"
-#include "LAppAllocator.hpp"
+#include "LAppAllocator_Common.hpp"
 #include "LAppTextureManager.hpp"
 #include "LAppPal.hpp"
-#include "TouchManager.hpp"
+#include "TouchManager_Common.hpp"
 #include "CubismUserModelExtend.hpp"
-#include "CubismSampleViewMatrix.hpp"
 #include "MouseActionManager.hpp"
 
 #include <CubismFramework.hpp>
@@ -62,7 +61,7 @@ Csm::csmFloat32 _accelerationY;                 ///< Y軸方向の加速度
 Csm::csmFloat32 _accelerationZ;                 ///< Z軸方向の加速度
 
 static Csm::CubismFramework::Option _cubismOption; ///< CubismFrameworkに関するオプション
-static LAppAllocator _cubismAllocator; ///< メモリのアロケーター
+static LAppAllocator_Common _cubismAllocator; ///< メモリのアロケーター
 
 static LAppTextureManager* _textureManager; ///< テクスチャの管理
 
@@ -83,6 +82,8 @@ static void InitializeCubism()
     //setup cubism
     _cubismOption.LogFunction = LAppPal::PrintMessage;
     _cubismOption.LoggingLevel = Csm::CubismFramework::Option::LogLevel_Verbose;
+    _cubismOption.LoadFileFunction = LAppPal::LoadFileAsBytes;
+    _cubismOption.ReleaseBytesFunction = LAppPal::ReleaseBytes;
     Csm::CubismFramework::StartUp(&_cubismAllocator, &_cubismOption);
 
     //Initialize cubism
@@ -207,7 +208,7 @@ void LoadModel(const std::string modelDirectoryName)
     _userModel = new CubismUserModelExtend(modelDirectoryName, _currentModelDirectory);
 
     // モデルデータの読み込み及び生成とセットアップを行う
-    static_cast<CubismUserModelExtend*>(_userModel)->SetupModel();
+    static_cast<CubismUserModelExtend*>(_userModel)->SetupModel(windowWidth, windowHeight);
 
     // ユーザーモデルをMouseActionManagerへ渡す
     MouseActionManager::GetInstance()->SetUserModel(_userModel);
@@ -227,8 +228,10 @@ void Run()
         glfwGetWindowSize(_window, &width, &height);
         if ((windowWidth != width || windowHeight != height) && width > 0 && height > 0)
         {
-            //AppViewの初期化
+            // AppViewの初期化
             MouseActionManager::GetInstance()->ViewInitialize(width, height);
+            // オフスクリーンのサイズ変更
+            _userModel->SetRenderTargetSize(width, height);
             // サイズを保存しておく
             windowWidth = width;
             windowHeight = height;

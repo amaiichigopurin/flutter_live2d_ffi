@@ -41,6 +41,7 @@ bool LAppSpriteShader::CreateShader()
     ID3DBlob* pixelBlob = NULL;
 
     // ファイル読み込み
+    Csm::csmByte* shaderBytes = NULL;
     const char* shaderCode;
     Csm::csmSizeInt shaderSize;
     {
@@ -49,7 +50,8 @@ bool LAppSpriteShader::CreateShader()
         shaderFileName += LAppDefine::ShaderName;
 
         // ファイル読み込み
-        shaderCode = reinterpret_cast<const char*>(LAppPal::LoadFileAsBytes(shaderFileName.GetRawString(), &shaderSize));
+        shaderBytes = LAppPal::LoadFileAsBytes(shaderFileName.GetRawString(), &shaderSize);
+        shaderCode = reinterpret_cast<const char*>(shaderBytes);
     }
 
     do
@@ -89,23 +91,8 @@ bool LAppSpriteShader::CreateShader()
             break;
         }
 
-        // レンダリングステートオブジェクト
-        D3D11_BLEND_DESC blendDesc;
-        memset(&blendDesc, 0, sizeof(blendDesc));
-        blendDesc.AlphaToCoverageEnable = FALSE;
-        blendDesc.IndependentBlendEnable = FALSE;   // falseの場合はRenderTarget[0]しか使用しなくなる
-        blendDesc.RenderTarget[0].BlendEnable = TRUE;
-        blendDesc.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
-        blendDesc.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
-        blendDesc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
-        blendDesc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
-        blendDesc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO;
-        blendDesc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
-        blendDesc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-        result = device->CreateBlendState(&blendDesc, &_blendState);
-        if (FAILED(result))
+        if (!CreateBlendState(device))
         {
-            LAppPal::PrintLog("Fail Create BlendState 0x%x", result);
             break;
         }
 
@@ -175,6 +162,8 @@ bool LAppSpriteShader::CreateShader()
 
     } while (0);
 
+    LAppPal::ReleaseBytes(shaderBytes);
+
     if (pixelError)
     {
         pixelError->Release();
@@ -206,14 +195,14 @@ bool LAppSpriteShader::CreateShader()
     return true;
 }
 
-void LAppSpriteShader::SetupShader()
+bool LAppSpriteShader::SetupShader()
 {
     ID3D11DeviceContext* deviceContext = LAppDelegate::GetD3dContext();
 
     if (_rasterizer == NULL || _samplerState == NULL || _blendState == NULL ||
         _vertexShader == NULL || _pixelShader == NULL || _vertexFormat == NULL)
     {
-        return;
+        return false;
     }
 
     // 現在のウィンドウサイズの取得
@@ -243,6 +232,8 @@ void LAppSpriteShader::SetupShader()
 
     float blendFactor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
     deviceContext->OMSetBlendState(_blendState, blendFactor, 0xffffffff);
+
+    return true;
 }
 
 void LAppSpriteShader::ReleaseShader()
@@ -277,4 +268,53 @@ void LAppSpriteShader::ReleaseShader()
         _vertexFormat->Release();
         _vertexFormat = NULL;
     }
+}
+
+bool LAppSpriteShader::CreateBlendState(D3D11_BLEND_DESC& blendDesc, ID3D11Device* device)
+{
+    HRESULT result = device->CreateBlendState(&blendDesc, &_blendState);
+    if (FAILED(result))
+    {
+        LAppPal::PrintLog("Fail Create BlendState 0x%x", result);
+        return false;
+    }
+    return true;
+}
+
+bool LAppSpriteShader::CreateBlendState(ID3D11Device* device)
+{
+    // レンダリングステートオブジェクト
+    D3D11_BLEND_DESC blendDesc;
+    memset(&blendDesc, 0, sizeof(blendDesc));
+    blendDesc.AlphaToCoverageEnable = FALSE;
+    blendDesc.IndependentBlendEnable = FALSE;   // falseの場合はRenderTarget[0]しか使用しなくなる
+    blendDesc.RenderTarget[0].BlendEnable = TRUE;
+    blendDesc.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
+    blendDesc.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+    blendDesc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+    blendDesc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_SRC_ALPHA;
+    blendDesc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+    blendDesc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+    blendDesc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+
+    return CreateBlendState(blendDesc, device);
+}
+
+bool LAppModelSpriteShader::CreateBlendState(ID3D11Device* device)
+{
+    // レンダリングステートオブジェクト
+    D3D11_BLEND_DESC blendDesc;
+    memset(&blendDesc, 0, sizeof(blendDesc));
+    blendDesc.AlphaToCoverageEnable = FALSE;
+    blendDesc.IndependentBlendEnable = FALSE;   // falseの場合はRenderTarget[0]しか使用しなくなる
+    blendDesc.RenderTarget[0].BlendEnable = TRUE;
+    blendDesc.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;
+    blendDesc.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+    blendDesc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+    blendDesc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+    blendDesc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+    blendDesc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+    blendDesc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+
+    return LAppSpriteShader::CreateBlendState(blendDesc, device);
 }

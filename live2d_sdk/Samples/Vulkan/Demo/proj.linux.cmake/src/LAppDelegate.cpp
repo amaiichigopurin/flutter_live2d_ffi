@@ -95,6 +95,8 @@ bool LAppDelegate::Initialize()
     //setup cubism
     _cubismOption.LogFunction = LAppPal::PrintMessage;
     _cubismOption.LoggingLevel = LAppDefine::CubismLoggingLevel;
+    _cubismOption.LoadFileFunction = LAppPal::LoadFileAsBytes;
+    _cubismOption.ReleaseBytesFunction = LAppPal::ReleaseBytes;
     Csm::CubismFramework::StartUp(&_cubismAllocator, &_cubismOption);
 
     // CubismSDKの初期化
@@ -104,7 +106,7 @@ bool LAppDelegate::Initialize()
     VulkanManager::GetInstance()->Initialize(_window);
     SwapchainManager* swapchainManager = VulkanManager::GetInstance()->GetSwapchainManager();
     // レンダラにvulkanManagerの変数を渡す
-    Live2D::Cubism::Framework::Rendering::CubismRenderer_Vulkan::InitializeConstantSettings(
+    Live2D::Cubism::Framework::Rendering::CubismRenderer_Vulkan::SetConstantSettings(
         VulkanManager::GetInstance()->GetDevice(), VulkanManager::GetInstance()->GetPhysicalDevice(),
         VulkanManager::GetInstance()->GetCommandPool(), VulkanManager::GetInstance()->GetGraphicQueue(),
         swapchainManager->GetImageCount(), swapchainManager->GetExtent(),
@@ -113,7 +115,7 @@ bool LAppDelegate::Initialize()
     );
 
     //AppViewの初期化
-    _view->Initialize();
+    _view->Initialize(width, height);
 
     SetExecuteAbsolutePath();
 
@@ -122,6 +124,9 @@ bool LAppDelegate::Initialize()
 
     //load sprite
     _view->InitializeSprite();
+
+
+    LAppLive2DManager::GetInstance()->SetRenderTargetSize(width, height);
 
     return GL_TRUE;
 }
@@ -165,11 +170,13 @@ bool LAppDelegate::RecreateSwapchain()
         );
 
         // AppViewの初期化
-        _view->Initialize();
+        _view->Initialize(width, height);
         // スプライトサイズを再設定
         _view->ResizeSprite(width, height);
         // オフスクリーンを再作成する
-        _view->DestroyOffscreenSurface();
+        _view->DestroyRenderTarget();
+        // モデルのオフスクリーンのサイズを再設定
+        LAppLive2DManager::GetInstance()->SetRenderTargetSize(width, height);
         // サイズを保存しておく
         _windowWidth = width;
         _windowHeight = height;

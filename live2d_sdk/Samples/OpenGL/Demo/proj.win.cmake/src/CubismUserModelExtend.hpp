@@ -10,10 +10,10 @@
 #include <functional>
 
 #include <CubismFramework.hpp>
-#include <Model/CubismUserModel.hpp>
 #include <CubismModelSettingJson.hpp>
 
 #include "LAppTextureManager.hpp"
+#include "LAppModel_Common.hpp"
 
  /**
  * @brief CubismUserModelを継承するサンプルクラス
@@ -23,7 +23,7 @@
  *
  */
 class CubismUserModelExtend :
-    public Csm::CubismUserModel
+    public LAppModel_Common
 {
 public:
     CubismUserModelExtend(const std::string modelDirectoryName, const std::string _currentModelDirectory); ///< コンストラクタ
@@ -35,9 +35,11 @@ public:
     * model3.jsonの記述に従ってモデル生成、モーション、物理演算などのコンポーネント生成を行う
     *
     * @param[in]   setting     ICubismModelSettingのインスタンス
+    * @param[in]   width       ウインドウの幅
+    * @param[in]   height      ウインドウの高さ
     *
     */
-    void SetupModel();
+    void SetupModel(Csm::csmUint32 width, Csm::csmUint32 height);
 
     /**
     * @brief モデルの更新
@@ -131,4 +133,5 @@ private:
     const Csm::CubismId* _idParamBodyAngleX; ///< パラメータID: ParamBodyAngleX
     const Csm::CubismId* _idParamEyeBallX; ///< パラメータID: ParamEyeBallX
     const Csm::CubismId* _idParamEyeBallY; ///< パラメータID: ParamEyeBallXY
+    Csm::csmBool _motionUpdated; ///< モーション更新フラグ
 };

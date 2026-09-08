@@ -16,6 +16,7 @@
 #import <OpenGLES/ES2/gl.h>
 #import <OpenGLES/ES2/glext.h>
 #import "MinAppDelegate.h"
+#import "MinSceneDelegate.h"
 #import "MinLAppSprite.h"
 #import "MinTouchManager.h"
 #import "MinLAppDefine.h"
@@ -34,6 +35,8 @@ using namespace MinLAppDefine;
 @property (nonatomic) MinTouchManager *touchManager; ///< タッチマネージャー
 @property (nonatomic) Csm::CubismMatrix44 *deviceToScreen;///< デバイスからスクリーンへの行列
 @property (nonatomic) Csm::CubismViewMatrix *viewMatrix;
+@property (nonatomic) int windowWidth;
+@property (nonatomic) int windowHeight;
 
 @end
 
@@ -42,7 +45,7 @@ using namespace MinLAppDefine;
 
 - (void)releaseView
 {
-    _renderBuffer.DestroyOffscreenSurface();
+    _renderBuffer.DestroyRenderTarget();
 
     _renderSprite = nil;
 
@@ -78,7 +81,6 @@ using namespace MinLAppDefine;
 
     [self initializeScreen];
 
-    [super viewDidLoad];
     GLKView *view = (GLKView*)self.view;
 
     // OpenGL ES2を指定
@@ -93,7 +95,7 @@ using namespace MinLAppDefine;
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 
     glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 
 
     glGenBuffers(1, &_vertexBufferId);
@@ -101,13 +103,41 @@ using namespace MinLAppDefine;
 
     glGenBuffers(1, &_fragmentBufferId);
     glBindBuffer(GL_ARRAY_BUFFER,  _fragmentBufferId);
+
+    [self initializeSprite];
+}
+
+- (void)viewDidLayoutSubviews
+{
+    [super viewDidLayoutSubviews];
+    [self resizeScreen];
 }
 
 - (void)initializeScreen
 {
-    CGRect screenRect = [[UIScreen mainScreen] bounds];
-    int width = screenRect.size.width;
-    int height = screenRect.size.height;
+    UIWindowScene *windowScene = (UIWindowScene *)[UIApplication sharedApplication].connectedScenes.anyObject;
+    if (!windowScene)
+    {
+        return;
+    }
+
+    if (windowScene.screen.bounds.size.width <= 0 || windowScene.screen.bounds.size.height <= 0)
+    {
+        return;
+    }
+
+    UIEdgeInsets insets = windowScene.windows.firstObject.safeAreaInsets;
+    int width = windowScene.screen.bounds.size.width - insets.left - insets.right;
+    int height = windowScene.screen.bounds.size.height - insets.top - insets.bottom;
+
+    if (width <= 0 || height <= 0)
+    {
+        return;
+    }
+
+    const CGFloat retinaScale = self.traitCollection.displayScale;
+    _windowWidth = width * retinaScale;
+    _windowHeight = height * retinaScale;
 
     // 縦サイズを基準とする
     float ratio = static_cast<float>(width) / static_cast<float>(height);
@@ -123,13 +153,13 @@ using namespace MinLAppDefine;
     _deviceToScreen->LoadIdentity(); // サイズが変わった際などリセット必須
     if (width > height)
     {
-      float screenW = fabsf(right - left);
-      _deviceToScreen->ScaleRelative(screenW / width, -screenW / width);
+        float screenW = fabsf(right - left);
+        _deviceToScreen->ScaleRelative(screenW / width, -screenW / width);
     }
     else
     {
-      float screenH = fabsf(top - bottom);
-      _deviceToScreen->ScaleRelative(screenH / height, -screenH / height);
+        float screenH = fabsf(top - bottom);
+        _deviceToScreen->ScaleRelative(screenH / height, -screenH / height);
     }
     _deviceToScreen->TranslateRelative(-width * 0.5f, -height * 0.5f);
 
@@ -172,12 +202,12 @@ using namespace MinLAppDefine;
             };
 
             float a = [self GetSpriteAlpha:2]; // サンプルとしてαに適当な差をつける
-            [_renderSprite SetColor:1.0f g:1.0f b:1.0f a:a];
+            [_renderSprite SetColor:1.0f * a g:1.0f * a b:1.0f * a a:a];
 
             MinLAppModel* model = [Live2DManager getModel];
             if (model)
             {
-                Csm::Rendering::CubismOffscreenSurface_OpenGLES2& useTarget = model->GetRenderBuffer();
+                Csm::Rendering::CubismRenderTarget_OpenGLES2& useTarget = model->GetRenderBuffer();
                 GLuint id = useTarget.GetColorBuffer();
                 [_renderSprite renderImmidiate:_vertexBufferId fragmentBufferID:_fragmentBufferId TextureId:id uvArray:uvVertex];
             }
@@ -193,8 +223,7 @@ using namespace MinLAppDefine;
     int width = screenRect.size.width;
     int height = screenRect.size.height;
 
-    MinAppDelegate *delegate = (MinAppDelegate *)[[UIApplication sharedApplication] delegate];
-    MinLAppTextureManager* textureManager = [delegate getTextureManager];
+    MinLAppTextureManager* textureManager = [self.sceneDelegate getTextureManager];
     const string resourcesPath = ResourcesPath;
 
     string imageName = BackImageName;
@@ -204,7 +233,7 @@ using namespace MinLAppDefine;
     float fWidth = static_cast<float>(width*2);
     float fHeight = static_cast<float>(height*2);
 
-    _renderSprite = [[MinLAppSprite alloc] initWithMyVar:x Y:y Width:fWidth/2 Height:fHeight/2 TextureId:0];
+    _renderSprite = [[MinLAppSprite alloc] initWithMyVar:x Y:y Width:fWidth/2 Height:fHeight/2 MaxWidth:width MaxHeight:height TextureId:0];
 }
 
 - (void)touchesBegan:(NSSet *)touches withEvent:(UIEvent *)event
@@ -277,37 +306,39 @@ using namespace MinLAppDefine;
 
 - (float)transformTapY:(float)deviceY
 {
-    CGRect screenRect = [[UIScreen mainScreen] bounds];
-    int height = screenRect.size.height;
+    float height = self.view.frame.size.height;
     return deviceY * -1 + height;
 }
 
 - (void)PreModelDraw:(MinLAppModel&)refModel
 {
     // 別のレンダリングターゲットへ向けて描画する場合の使用するフレームバッファ
-    Csm::Rendering::CubismOffscreenSurface_OpenGLES2* useTarget = NULL;
+    Csm::Rendering::CubismRenderTarget_OpenGLES2* useTarget = NULL;
 
     if (_renderTarget != SelectTarget_None)
     {// 別のレンダリングターゲットへ向けて描画する場合
+
+        // 透過設定
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 
         // 使用するターゲット
         useTarget = (_renderTarget == SelectTarget_ViewFrameBuffer) ? &_renderBuffer : &refModel.GetRenderBuffer();
 
         if (!useTarget->IsValid())
         {// 描画ターゲット内部未作成の場合はここで作成
-            CGRect screenRect = [[UIScreen mainScreen] nativeBounds];
-            int width = screenRect.size.width;
-            int height = screenRect.size.height;
+            CGFloat scale = self.traitCollection.displayScale;
+            int width = self.view.frame.size.width * scale;
+            int height = self.view.frame.size.height * scale;
 
             // モデル描画キャンバス
             // PadとPhoneで縦横を変えている
             if([[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPhone)
             {
-                useTarget->CreateOffscreenSurface(height, width);
+                useTarget->CreateRenderTarget(height, width);
             }
             else
             {
-                useTarget->CreateOffscreenSurface(width, height);
+                useTarget->CreateRenderTarget(width, height);
             }
         }
 
@@ -320,7 +351,7 @@ using namespace MinLAppDefine;
 - (void)PostModelDraw:(MinLAppModel&)refModel
 {
     // 別のレンダリングターゲットへ向けて描画する場合の使用するフレームバッファ
-    Csm::Rendering::CubismOffscreenSurface_OpenGLES2* useTarget = NULL;
+    Csm::Rendering::CubismRenderTarget_OpenGLES2* useTarget = NULL;
 
     if (_renderTarget != SelectTarget_None)
     {// 別のレンダリングターゲットへ向けて描画する場合
@@ -343,7 +374,7 @@ using namespace MinLAppDefine;
             };
 
             float a = [self GetSpriteAlpha:0];
-            [_renderSprite SetColor:1.0f g:1.0f b:1.0f a:a];
+            [_renderSprite SetColor:1.0f * a g:1.0f * a b:1.0f * a a:a];
             [_renderSprite renderImmidiate:_vertexBufferId fragmentBufferID:_fragmentBufferId TextureId:useTarget->GetColorBuffer() uvArray:uvVertex];
         }
     }
@@ -364,7 +395,7 @@ using namespace MinLAppDefine;
 - (float)GetSpriteAlpha:(int)assign
 {
     // assignの数値に応じて適当に決定
-    float alpha = 0.25f + static_cast<float>(assign) * 0.5f; // サンプルとしてαに適当な差をつける
+    float alpha = 0.4f + static_cast<float>(assign) * 0.5f; // サンプルとしてαに適当な差をつける
     if (alpha > 1.0f)
     {
         alpha = 1.0f;
@@ -375,6 +406,85 @@ using namespace MinLAppDefine;
     }
 
     return alpha;
+}
+
+- (int)GetWindowWidth
+{
+    return _windowWidth;
+}
+
+- (int)GetWindowHeight;
+{
+    return _windowHeight;
+}
+
+- (void)resizeScreen
+{
+    int width = self.view.frame.size.width;
+    int height = self.view.frame.size.height;
+
+    if (width == 0 || height == 0)
+    {
+        return;
+    }
+
+    const CGFloat retinaScale = self.traitCollection.displayScale;
+    int newWindowWidth = width * retinaScale;
+    int newWindowHeight = height * retinaScale;
+    if (newWindowWidth == _windowWidth && newWindowHeight == _windowHeight)
+    {
+        return;
+    }
+    _windowWidth = newWindowWidth;
+    _windowHeight = newWindowHeight;
+
+    // 縦サイズを基準とする
+    float ratio = static_cast<float>(width) / static_cast<float>(height);
+    float left = -ratio;
+    float right = ratio;
+    float bottom = ViewLogicalLeft;
+    float top = ViewLogicalRight;
+
+    // デバイスに対応する画面の範囲。 Xの左端, Xの右端, Yの下端, Yの上端
+    _viewMatrix->SetScreenRect(left, right, bottom, top);
+    _viewMatrix->Scale(ViewScale, ViewScale);
+
+    _deviceToScreen->LoadIdentity(); // サイズが変わった際などリセット必須
+    if (width > height)
+    {
+        float screenW = fabsf(right - left);
+        _deviceToScreen->ScaleRelative(screenW / width, -screenW / width);
+    }
+    else
+    {
+        float screenH = fabsf(top - bottom);
+        _deviceToScreen->ScaleRelative(screenH / height, -screenH / height);
+    }
+    _deviceToScreen->TranslateRelative(-width * 0.5f, -height * 0.5f);
+
+    // 表示範囲の設定
+    _viewMatrix->SetMaxScale(ViewMaxScale); // 限界拡大率
+    _viewMatrix->SetMinScale(ViewMinScale); // 限界縮小率
+
+    // 表示できる最大範囲
+    _viewMatrix->SetMaxScreenRect(
+                                  ViewLogicalMaxLeft,
+                                  ViewLogicalMaxRight,
+                                  ViewLogicalMaxBottom,
+                                  ViewLogicalMaxTop
+                                  );
+
+    [self resizeSprite:width height:height];
+}
+
+- (void)resizeSprite:(float)width height:(float)height
+{
+    // レンダリングスプライト
+    if (_renderSprite) {
+        float x = static_cast<float>(width) * 0.5f;
+        float y = static_cast<float>(height) * 0.5f;
+        [_renderSprite resizeImmidiate:x Y:y Width:width Height:height MaxWidth:width MaxHeight:height];
+    }
 }
 
 @end

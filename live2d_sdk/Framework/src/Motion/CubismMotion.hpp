@@ -24,15 +24,27 @@ class CubismMotion : public ACubismMotion
 {
 public:
     /**
+     * Enumerator for version control of Motion Behavior
+        For details, see the SDK Manual.
+     */
+    enum MotionBehavior
+    {
+        MotionBehavior_V1,
+        MotionBehavior_V2,
+    };
+
+    /**
      * Makes an instance.
      *
      * @param buf buffer containing the loaded motion file
      * @param size size of the buffer in bytes
      * @param onFinishedMotionHandler callback function for when motion playback ends
+     * @param onBeganMotionHandler callback function for when motion playback starts
+     * @param shouldCheckMotionConsistency flag to validate the consistency of motion3.json
      *
      * @return created instance
      */
-    static CubismMotion* Create(const csmByte* buffer, csmSizeInt size, FinishedMotionCallback onFinishedMotionHandler = NULL, BeganMotionCallback onBeganMotionHandler = NULL);
+    static CubismMotion* Create(const csmByte* buffer, csmSizeInt size, FinishedMotionCallback onFinishedMotionHandler = NULL, BeganMotionCallback onBeganMotionHandler = NULL, csmBool shouldCheckMotionConsistency = false);
 
     /**
      * Updates the model parameters.
@@ -45,32 +57,18 @@ public:
     virtual void        DoUpdateParameters(CubismModel* model, csmFloat32 userTimeSeconds, csmFloat32 fadeWeight, CubismMotionQueueEntry* motionQueueEntry);
 
     /**
-     * Sets whether the motion should loop.
+     * Sets the version of the Motion Behavior.
      *
-     * @param loop true to set the motion to loop
+     * @param Specifies the version of the Motion Behavior.
      */
-    void                IsLoop(csmBool loop);
+    void SetMotionBehavior(MotionBehavior motionBehavior);
 
     /**
-     * Checks whether the motion is set to loop.
+     * Gets the version of the Motion Behavior.
      *
-     * @return true if the motion is set to loop; otherwise false.
+     * @return Returns the version of the Motion Behavior.
      */
-    csmBool             IsLoop() const;
-
-    /**
-     * Sets whether to perform fade-in for looping motion.
-     *
-     * @param loopFadeIn true to perform fade-in for looping motion
-     */
-    void                IsLoopFadeIn(csmBool loopFadeIn);
-
-    /**
-     * Checks the setting for fade-in of looping motion.
-     *
-     * @return true if fade-in for looping motion is set; otherwise false.
-     */
-    csmBool             IsLoopFadeIn() const;
+    MotionBehavior GetMotionBehavior() const;
 
     /**
      * Returns the length of the motion.
@@ -177,12 +175,13 @@ private:
     CubismMotion(const CubismMotion&);
     CubismMotion& operator=(const CubismMotion&);
 
-    void Parse(const csmByte* motionJson, const csmSizeInt size);
+    void UpdateForNextLoop(CubismMotionQueueEntry* motionQueueEntry, const csmFloat32 userTimeSeconds, const csmFloat32 time);
+
+    void Parse(const csmByte* motionJson, const csmSizeInt size, csmBool shouldCheckMotionConsistency);
 
     csmFloat32      _sourceFrameRate;
     csmFloat32      _loopDurationSeconds;
-    csmBool         _isLoop;
-    csmBool         _isLoopFadeIn;
+    MotionBehavior  _motionBehavior;
     csmFloat32      _lastWeight;
 
     CubismMotionData*    _motionData;

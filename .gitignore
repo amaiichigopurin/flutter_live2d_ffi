@@ -38,3 +38,6 @@ crashlog.txt
 demangled_crash_log.txt
 demangled_crashlog.txt
 /tags
+
+# Gradle caches inside vendored SDK samples
+**/.gradle/

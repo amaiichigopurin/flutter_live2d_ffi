@@ -75,7 +75,7 @@ bool LAppDelegate::Initialize()
         return GL_FALSE;
     }
 
-    glfwSetWindowUserPointer(window, this);
+    glfwSetWindowUserPointer(window, s_vulkanManager);
 
     // Windowのコンテキストをカレントに設定
     glfwMakeContextCurrent(window);
@@ -95,13 +95,15 @@ bool LAppDelegate::Initialize()
     //setup cubism
     _cubismOption.LogFunction = LAppPal::PrintMessage;
     _cubismOption.LoggingLevel = LAppDefine::CubismLoggingLevel;
+    _cubismOption.LoadFileFunction = LAppPal::LoadFileAsBytes;
+    _cubismOption.ReleaseBytesFunction = LAppPal::ReleaseBytes;
     Csm::CubismFramework::StartUp(&_cubismAllocator, &_cubismOption);
 
     // vulkanデバイスの作成
     s_vulkanManager->Initialize();
     SwapchainManager* swapchainManager = s_vulkanManager->GetSwapchainManager();
     // レンダラにvulkanManagerの変数を渡す
-    Live2D::Cubism::Framework::Rendering::CubismRenderer_Vulkan::InitializeConstantSettings(
+    Live2D::Cubism::Framework::Rendering::CubismRenderer_Vulkan::SetConstantSettings(
         s_vulkanManager->GetDevice(), s_vulkanManager->GetPhysicalDevice(),
         s_vulkanManager->GetCommandPool(), s_vulkanManager->GetGraphicQueue(),
         swapchainManager->GetImageCount() , swapchainManager->GetExtent(),
@@ -112,11 +114,12 @@ bool LAppDelegate::Initialize()
     _textureManager = new LAppTextureManager();
 
     //AppViewの初期化
-    _view->Initialize();
+    _view->Initialize(width, height);
 
     // Cubism SDK の初期化
     InitializeCubism();
 
+    LAppLive2DManager::GetInstance()->SetRenderTargetSize(width, height);
     return GL_TRUE;
 }
 
@@ -162,11 +165,13 @@ bool LAppDelegate::RecreateSwapchain()
         );
 
         // AppViewの初期化
-        _view->Initialize();
+        _view->Initialize(width, height);
         // スプライトサイズを再設定
         _view->ResizeSprite(width, height);
         // オフスクリーンを再作成する
-        _view->DestroyOffscreenSurface();
+        _view->DestroyRenderTarget();
+        // モデルのオフスクリーンのサイズを再設定
+        LAppLive2DManager::GetInstance()->SetRenderTargetSize(width, height);
         // サイズを保存しておく
         _windowWidth = width;
         _windowHeight = height;

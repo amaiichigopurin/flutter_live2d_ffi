@@ -9,7 +9,7 @@
 
 #include <d3dcompiler.h>
 #include <Rendering/D3D11/CubismNativeInclude_D3D11.hpp>
-
+#include <Rendering/D3D11/CubismDeviceInfo_D3D11.hpp>
 #include "CubismDirectXRenderer.hpp"
 #include "CubismDirectXView.hpp"
 #include "CubismTextureManager.hpp"
@@ -79,6 +79,7 @@ void CubismDirectXRenderer::Release()
 
     if (_device)
     {
+        Csm::Rendering::CubismDeviceInfo_D3D11::ReleaseDeviceInfo(_device);
         _device->Release();
         _device = nullptr;
     }
@@ -224,6 +225,8 @@ void CubismDirectXRenderer::ResizeDevice(CubismUserModel* userModel)
         _presentParameters.BufferDesc.Width = nowWidth;
         _presentParameters.BufferDesc.Height = nowHeight;
 
+        userModel->SetRenderTargetSize(nowWidth, nowHeight);
+
         if (_swapChain)
         {
             // サイズを変更
@@ -248,12 +251,12 @@ void CubismDirectXRenderer::ResizeDevice(CubismUserModel* userModel)
                     if (CubismDirectXView::GetInstance())
                     {
                         // パラメータ、スプライトサイズなど再設定
-                        CubismDirectXView::GetInstance()->Initialize();
+                        CubismDirectXView::GetInstance()->Initialize(nowWidth, nowHeight);
                         CubismDirectXView::GetInstance()->ResizeSprite();
                         CubismDirectXView::GetInstance()->DestroyOffscreenSurface();
                     }
 
-                    static_cast<CubismUserModelExtend*>(userModel)->GetRenderBuffer().DestroyOffscreenSurface();
+                    static_cast<CubismUserModelExtend*>(userModel)->GetRenderBuffer().DestroyRenderTarget();
 
                     // 通常に戻る
                     _deviceStep = DeviceStep_None;

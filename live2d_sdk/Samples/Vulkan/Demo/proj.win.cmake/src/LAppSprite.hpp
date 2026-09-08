@@ -8,6 +8,8 @@
 #pragma once
 #include <Rendering/Vulkan/CubismClass_Vulkan.hpp>
 
+#include "LAppSprite_Common.hpp"
+
 // 前方宣言
 class VulkanManager;
 class LAppSpritePipeline;
@@ -18,21 +20,9 @@ class LAppSpritePipeline;
 * テクスチャID、Rectの管理。
 *
 */
-class LAppSprite
+class LAppSprite : public LAppSprite_Common
 {
 public:
-    /**
-    * @brief Rect 構造体。
-    */
-    struct Rect
-    {
-    public:
-        float left; ///< 左辺
-        float right; ///< 右辺
-        float up; ///< 上辺
-        float down; ///< 下辺
-    };
-
     /**
      * @brief   頂点情報を保持する構造体
      *
@@ -120,6 +110,14 @@ public:
     void CreateDescriptorSet(VkDevice device, VkDescriptorSetLayout descriptorSetLayout);
 
     /**
+     * @brief ディスクリプタセットを再作成する
+     *
+     * @param[in]       device                  デバイス
+     * @param[in]       descriptorSetLayout     ディスクリプタセットレイアウト
+     */
+    void RecreateDescriptorSet(VkDevice device, VkDescriptorSetLayout descriptorSetLayout);
+
+    /**
     * @brief ユニフォームバッファを更新する
     *
     * @param[in]       vkManager           Vulkanリソースマネージャ
@@ -192,17 +190,9 @@ public:
      */
     void SetPipeline(LAppSpritePipeline* pipeline);
 
-    /**
-    * @brief Getter テクスチャID
-    * @return テクスチャIDを返す
-    */
-    uint32_t GetTextureId() { return _textureId; }
-
-
 private:
     static const uint16_t VertexNum = 4;
     static const uint16_t IndexNum = 6;
-    Csm::csmUint32 _textureId; ///< テクスチャID
     Rect _rect; ///< 矩形
     float _spriteColor[4]; ///< 表示カラー
     Live2D::Cubism::Framework::CubismBufferVulkan _vertexBuffer; ///< 頂点バッファ

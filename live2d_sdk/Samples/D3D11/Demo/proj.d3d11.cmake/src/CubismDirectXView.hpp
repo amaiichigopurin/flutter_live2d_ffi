@@ -7,17 +7,18 @@
 
 #pragma once
 
-#include <Rendering/D3D11/CubismOffscreenSurface_D3D11.hpp>
+#include <Rendering/D3D11/CubismRenderTarget_D3D11.hpp>
 #include <Math/CubismMatrix44.hpp>
 #include "CubismFramework.hpp"
 
-#include "MouseActionManager.hpp"
+#include "MouseActionManager_Common.hpp"
 #include "CubismUserModelExtend.hpp"
 #include "CubismSprite.hpp"
+#include "LAppView_Common.hpp"
 
 class CubismSpriteShader;
 
-class CubismDirectXView
+class CubismDirectXView : public LAppView_Common
 {
 public:
     /**
@@ -39,6 +40,11 @@ public:
     static CubismDirectXView* GetInstance();
 
     /**
+    * @brief   クラスのインスタンス（シングルトン）を解放する
+    */
+    static void ReleaseInstance();
+
+    /**
     * @brief コンストラクタ
     */
     CubismDirectXView();
@@ -51,7 +57,7 @@ public:
     /**
     * @brief 初期化する。
     */
-    void Initialize();
+    virtual void Initialize(int width, int height) override;
 
     /**
     * @brief 描画する。
@@ -72,34 +78,6 @@ public:
     * @brief スプライト系のサイズ再設定
     */
     void ResizeSprite();
-
-    /**
-    * @brief X座標をView座標に変換する。
-    *
-    * @param[in]       deviceX            デバイスX座標
-    */
-    float TransformViewX(float deviceX) const;
-
-    /**
-    * @brief Y座標をView座標に変換する。
-    *
-    * @param[in]       deviceY            デバイスY座標
-    */
-    float TransformViewY(float deviceY) const;
-
-    /**
-    * @brief X座標をScreen座標に変換する。
-    *
-    * @param[in]       deviceX            デバイスX座標
-    */
-    float TransformScreenX(float deviceX) const;
-
-    /**
-    * @brief Y座標をScreen座標に変換する。
-    *
-    * @param[in]       deviceY            デバイスY座標
-    */
-    float TransformScreenY(float deviceY) const;
 
     /**
     * @brief   モデル1体を描画する直前にコールされる
@@ -136,14 +114,13 @@ public:
     void DestroyOffscreenSurface();
 
 private:
-    MouseActionManager* _mouseActionManager;                 ///< マウスアクションマネージャー
-    Csm::CubismMatrix44* _deviceToScreen;      ///< デバイスからスクリーンへの行列
+    MouseActionManager_Common* _mouseActionManager;                 ///< マウスアクションマネージャー
     int _windowWidth;    ///< 画面の幅
     int _windowHeight;    ///< 画面の高さ
 
     // レンダリング先を別ターゲットにする方式の場合に使用
     CubismSprite* _renderSprite;                                  ///< モードによっては_renderBufferのテクスチャを描画
-    Csm::Rendering::CubismOffscreenSurface_D3D11 _renderBuffer;   ///< モードによってはCubismモデル結果をこっちにレンダリング
+    Csm::Rendering::CubismRenderTarget_D3D11 _renderBuffer;   ///< モードによってはCubismモデル結果をこっちにレンダリング
     SelectTarget _renderTarget;     ///< レンダリング先の選択肢
     float _clearColor[4];           ///< レンダリングターゲットのクリアカラー
 

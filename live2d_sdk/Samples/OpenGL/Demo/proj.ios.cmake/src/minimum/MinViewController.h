@@ -8,8 +8,10 @@
 #import <UIKit/UIKit.h>
 #import <GLKit/GLKit.h>
 
-#include <Rendering/OpenGL/CubismOffscreenSurface_OpenGLES2.hpp>
+#include <Rendering/OpenGL/CubismRenderTarget_OpenGLES2.hpp>
 #import "MinLAppModel.h"
+
+@class MinSceneDelegate;
 
 @interface MinViewController : GLKViewController <GLKViewDelegate>
 
@@ -20,13 +22,14 @@ typedef NS_ENUM(NSUInteger, SelectTarget)
     SelectTarget_ViewFrameBuffer,     ///< MinLAppViewの持つフレームバッファにレンダリング
 };
 
+@property (nonatomic, weak) MinSceneDelegate *sceneDelegate;
 @property (nonatomic, assign) bool mOpenGLRun;
 @property (nonatomic) GLuint vertexBufferId;
 @property (nonatomic) GLuint fragmentBufferId;
 @property (nonatomic) GLuint programId;
 
 @property (nonatomic) bool anotherTarget;
-@property (nonatomic) Csm::Rendering::CubismOffscreenSurface_OpenGLES2 renderBuffer;
+@property (nonatomic) Csm::Rendering::CubismRenderTarget_OpenGLES2 renderBuffer;
 
 @property (nonatomic) float spriteColorR;
 @property (nonatomic) float spriteColorG;
@@ -44,9 +47,22 @@ typedef NS_ENUM(NSUInteger, SelectTarget)
 - (void)releaseView;
 
 /**
+ * @brief 画面リサイズ処理
+ */
+- (void)resizeScreen;
+
+/**
  * @brief 画像の初期化を行う。
  */
 - (void)initializeSprite;
+
+/**
+ * @brief 画像のリサイズ処理
+ *
+ * @param[in]       width            幅
+ * @param[in]       height           高さ
+ */
+- (void)resizeSprite:(float)width height:(float)height;
 
 /**
  * @brief X座標をView座標に変換する。
@@ -104,5 +120,17 @@ typedef NS_ENUM(NSUInteger, SelectTarget)
  * @param[in]   b   青(0.0~1.0)
  */
 - (void)SetRenderTargetClearColor:(float)r g:(float)g b:(float)b;
+
+/**
+ * @brief   ウインドウの幅を取得する
+ *
+ */
+- (int)GetWindowWidth;
+
+/**
+ * @brief   ウインドウの高さを取得する
+ *
+ */
+- (int)GetWindowHeight;
 
 @end

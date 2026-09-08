@@ -110,7 +110,7 @@ void LAppDelegate::OnSurfaceCreate()
 
     //透過設定
     glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 
     if (_textureManager == nullptr)
     {
@@ -136,6 +136,8 @@ void LAppDelegate::OnSurfaceCreate()
 
     // 無効になっているOpenGLリソースを破棄
     Live2D::Cubism::Framework::Rendering::CubismShader_OpenGLES2::GetInstance()->ReleaseInvalidShaderProgram();
+    // シェーダコードを最読み込むするためにインスタンスを破棄しておく
+    Live2D::Cubism::Framework::Rendering::CubismShader_OpenGLES2::DeleteInstance();
 
     LAppLive2DManager* live2DManager = LAppLive2DManager::GetInstance();
     for (Csm::csmUint32 i = 0; i < live2DManager->GetModelNum(); i++)
@@ -150,10 +152,11 @@ void LAppDelegate::OnSurfaceChanged(float width, float height)
     _width = width;
     _height = height;
 
-    // AppViewの初期化
-    _view->Initialize();
-    // Spriteの初期化
+    //AppViewの初期化
+    _view->Initialize(width, height);
     _view->InitializeSprite();
+    // オフスクリーンのサイズ変更
+    LAppLive2DManager::GetInstance()->SetRenderTargetSize(width, height);
 }
 
 void LAppDelegate::SetSceneIndex(int index)
@@ -174,6 +177,8 @@ LAppDelegate::LAppDelegate():
     // Setup Cubism
     _cubismOption.LogFunction = LAppPal::PrintMessageLn;
     _cubismOption.LoggingLevel = LAppDefine::CubismLoggingLevel;
+    _cubismOption.LoadFileFunction = LAppPal::LoadFileAsBytes;
+    _cubismOption.ReleaseBytesFunction = LAppPal::ReleaseBytes;
     CubismFramework::CleanUp();
     CubismFramework::StartUp(&_cubismAllocator, &_cubismOption);
 }

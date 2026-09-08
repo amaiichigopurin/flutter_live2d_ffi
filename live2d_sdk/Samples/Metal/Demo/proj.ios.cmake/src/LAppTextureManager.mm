@@ -19,9 +19,9 @@
 #pragma clang diagnostic pop
 #import "LAppPal.h"
 #import "AppDelegate.h"
+#import "SceneDelegate.h"
 #import "ViewController.h"
 #import "MetalUIView.h"
-#import "Rendering/Metal/CubismRenderingInstanceSingleton_Metal.h"
 
 @interface LAppTextureManager()
 
@@ -40,10 +40,14 @@
 - (void)dealloc
 {
     [self releaseTextures];
+    [super dealloc];
 }
 
 - (TextureInfo*) createTextureFromPngFile:(std::string)fileName
 {
+    AppDelegate *appDelegate = (AppDelegate *) [[UIApplication sharedApplication] delegate];
+    SceneDelegate* sceneDelegate = [appDelegate getActiveSceneDelegate];
+    ViewController* viewController = [sceneDelegate viewController];
 
     //search loaded texture already.
     for (Csm::csmUint32 i = 0; i < _textures.GetSize(); i++)
@@ -92,14 +96,14 @@
     // Set the pixel dimensions of the texture
     textureDescriptor.width = width;
     textureDescriptor.height = height;
+    textureDescriptor.storageMode = MTLStorageModeShared;
 
     int widthLevels = ceil(log2(width));
     int heightLevels = ceil(log2(height));
     int mipCount = (heightLevels > widthLevels) ? heightLevels : widthLevels;
     textureDescriptor.mipmapLevelCount = mipCount;
 
-    CubismRenderingInstanceSingleton_Metal *single = [CubismRenderingInstanceSingleton_Metal sharedManager];
-    id <MTLDevice> device = [single getMTLDevice];
+    id <MTLDevice> device = [viewController getDevice];
 
     // Create the texture from the device by using the descriptor
     id<MTLTexture> texture = [device newTextureWithDescriptor:textureDescriptor];
@@ -118,8 +122,6 @@
                   withBytes:png
                 bytesPerRow:bytesPerRow];
 
-    AppDelegate* delegate = (AppDelegate*) [[UIApplication sharedApplication] delegate];
-    ViewController* viewController = delegate.viewController;
     id<CAMetalDrawable> drawable = [((MetalUIView*)viewController.view).metalLayer nextDrawable];
     id<MTLCommandBuffer> commandBuffer = [viewController.commandQueue commandBuffer];
     id<MTLBlitCommandEncoder> blitCommandEncoder = [commandBuffer blitCommandEncoder];

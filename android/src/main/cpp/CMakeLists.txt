@@ -21,8 +21,10 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -g")
 add_library(Live2DCubismCore STATIC IMPORTED)
 set_target_properties(Live2DCubismCore
         PROPERTIES
+        # 5-r.5 부터 Android용 Core 는 .so 를 배포하지 않는다(.a 만). jniLibs 의
+        # 옛 .so(Core 5.0.0)는 moc3 v6 를 못 읽어서 _지울것/ 으로 치웠다.
         IMPORTED_LOCATION
-        ${CMAKE_CURRENT_SOURCE_DIR}/../jniLibs/${ANDROID_ABI}/libLive2DCubismCore.so
+        ${CORE_PATH}/lib/android/${ANDROID_ABI}/libLive2DCubismCore.a
         INTERFACE_INCLUDE_DIRECTORIES ${CORE_PATH}/include
 )
 

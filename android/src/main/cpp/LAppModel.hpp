@@ -11,7 +11,7 @@
 #include <Model/CubismUserModel.hpp>
 #include <ICubismModelSetting.hpp>
 #include <Type/csmRectF.hpp>
-#include <Rendering/OpenGL/CubismOffscreenSurface_OpenGLES2.hpp>
+#include <Rendering/OpenGL/CubismRenderTarget_OpenGLES2.hpp>
 
 /**
  * @brief ユーザーが実際に使用するモデルの実装クラス<br>
@@ -118,7 +118,7 @@ public:
     /**
      * @brief   別ターゲットに描画する際に使用するバッファの取得
      */
-    Csm::Rendering::CubismOffscreenSurface_OpenGLES2 &GetRenderBuffer();
+    Csm::Rendering::CubismRenderTarget_OpenGLES2 &GetRenderBuffer();
 
 protected:
     /**
@@ -190,5 +190,12 @@ private:
     const Csm::CubismId *_idParamEyeBallY; ///< パラメータID: ParamEyeBallXY
     const Csm::CubismId *_idParamMouthForm; ///< パラメータID: ParamMouthForm
 
-    Csm::Rendering::CubismOffscreenSurface_OpenGLES2 _renderBuffer;   ///< フレームバッファ以外の描画先
+    // 5-r.5 에서 CubismUserModel 이 이 셋을 protected 멤버로 갖지 않게 됐다
+    // (드래그는 CubismLookUpdater, 립싱크는 CubismLipSyncUpdater 로 옮겨감).
+    // 이 플러그인은 Update() 를 직접 쓰므로 여기서 그대로 들고 간다.
+    Csm::csmFloat32 _dragX;   ///< ドラッグX (구 CubismUserModel::_dragX)
+    Csm::csmFloat32 _dragY;   ///< ドラッグY (구 CubismUserModel::_dragY)
+    Csm::csmBool _lipSync;    ///< リップシンク有効 (구 CubismUserModel::_lipSync, 기본 true)
+
+    Csm::Rendering::CubismRenderTarget_OpenGLES2 _renderBuffer;   ///< フレームバッファ以外の描画先
 };

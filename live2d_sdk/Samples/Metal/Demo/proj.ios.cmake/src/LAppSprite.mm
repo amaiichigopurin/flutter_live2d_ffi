@@ -7,11 +7,12 @@
 
 #import "LAppSprite.h"
 #import <Foundation/Foundation.h>
+#import "AppDelegate.h"
+#import "SceneDelegate.h"
 #import "LAppDefine.h"
 #import "LAppPal.h"
 #import <CubismFramework.hpp>
 #import <Rendering/Metal/CubismRenderer_Metal.hpp>
-#import "Rendering/Metal/CubismRenderingInstanceSingleton_Metal.h"
 
 #define BUFFER_OFFSET(bytes) ((GLubyte *)NULL + (bytes))
 
@@ -52,8 +53,10 @@ typedef struct
         _vertexBuffer = nil;
         _fragmentBuffer = nil;
 
-        CubismRenderingInstanceSingleton_Metal *single = [CubismRenderingInstanceSingleton_Metal sharedManager];
-        id <MTLDevice> device = [single getMTLDevice];
+        AppDelegate *appDelegate = (AppDelegate *) [[UIApplication sharedApplication] delegate];
+        SceneDelegate* sceneDelegate = [appDelegate getActiveSceneDelegate];
+        ViewController* viewController = [sceneDelegate viewController];
+        id <MTLDevice> device = [viewController getDevice];
 
         [self SetMTLBuffer:device MaxWidth:maxWidth MaxHeight:maxHeight];
 
@@ -88,8 +91,10 @@ typedef struct
 
 - (void)renderImmidiate:(id<MTLRenderCommandEncoder>)renderEncoder
 {
-    CubismRenderingInstanceSingleton_Metal *single = [CubismRenderingInstanceSingleton_Metal sharedManager];
-    id <MTLDevice> device = [single getMTLDevice];
+    AppDelegate *appDelegate = (AppDelegate *) [[UIApplication sharedApplication] delegate];
+    SceneDelegate* sceneDelegate = [appDelegate getActiveSceneDelegate];
+    ViewController* viewController = [sceneDelegate viewController];
+    id <MTLDevice> device = [viewController getDevice];
 
     float width = _rect.right - _rect.left;
     float height = _rect.up - _rect.down;
@@ -99,7 +104,10 @@ typedef struct
 
     [renderEncoder setVertexBuffer:_vertexBuffer offset:0 atIndex:0];
     [renderEncoder setVertexBuffer:_fragmentBuffer offset:0 atIndex:1];
-
+    if(_pipelineState == NULL)
+    {
+      return;
+    }
     // パイプライン状態オブジェクトを設定する
     [renderEncoder setRenderPipelineState:_pipelineState];
 
@@ -119,8 +127,10 @@ typedef struct
     _rect.up = (y + height * 0.5f);
     _rect.down = (y - height * 0.5f);
 
-    CubismRenderingInstanceSingleton_Metal *single = [CubismRenderingInstanceSingleton_Metal sharedManager];
-    id <MTLDevice> device = [single getMTLDevice];
+    AppDelegate *appDelegate = (AppDelegate *) [[UIApplication sharedApplication] delegate];
+    SceneDelegate* sceneDelegate = [appDelegate getActiveSceneDelegate];
+    ViewController* viewController = [sceneDelegate viewController];
+    id <MTLDevice> device = [viewController getDevice];
     [self SetMTLBuffer:device MaxWidth:maxWidth MaxHeight:maxHeight];
 
     return self;
@@ -158,9 +168,18 @@ typedef struct
         {1.0f, 0.0f},
     };
 
+    if (_vertexBuffer != nil)
+    {
+        [_vertexBuffer release];
+    }
     _vertexBuffer = [device newBufferWithBytes:positionVertex
                                         length:sizeof(positionVertex)
                  options:MTLResourceStorageModeShared];
+
+    if (_fragmentBuffer != nil)
+    {
+        [_fragmentBuffer release];
+    }
     _fragmentBuffer = [device newBufferWithBytes:uvVertex
                                           length:sizeof(uvVertex)
                                                 options:MTLResourceStorageModeShared];
@@ -176,6 +195,11 @@ typedef struct
     Csm::csmString shaderFilePath(LAppDefine::ShaderPath);
     shaderFilePath += LAppDefine::ShaderName;
     unsigned char* shaderRawString = LAppPal::LoadFileAsBytes(shaderFilePath.GetRawString(), &size);
+    if(shaderRawString == NULL)
+    {
+      return;
+    }
+
     NSString* shader = [NSString stringWithUTF8String:(char *)shaderRawString];
 
     NSError* compileError;

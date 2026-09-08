@@ -27,6 +27,17 @@ using namespace std;
 using namespace LAppSettings;
 
 namespace {
+    // 5-r.5 부터 Cubism 모델 셰이더는 코드에 박히지 않고 파일에서 읽힌다.
+    // Framework 는 파일명만 넘기므로("VertShaderSrc.vert"), 실제 위치인
+    // <NativeTempDir>/shaders/ 를 여기서 붙여 준다.
+    Csm::csmByte *LoadCubismShaderFile(const std::string filePath, Csm::csmSizeInt *outSize) {
+        return LAppPal::LoadFileAsBytes(std::string(LAppSettings::ShaderPath) + filePath, outSize);
+    }
+
+    void ReleaseCubismShaderFile(Csm::csmByte *byteData) {
+        LAppPal::ReleaseBytes(byteData);
+    }
+
     LAppDelegate *s_instance = NULL;
 }
 
@@ -140,7 +151,18 @@ void LAppDelegate::OnSurfaceCreate() {
     }
 
     // 無効になっているOpenGLリソースを破棄
-    Live2D::Cubism::Framework::Rendering::CubismShader_OpenGLES2::GetInstance()->ReleaseInvalidShaderProgram();
+    //
+    // 5-r.5 주의: GetInstance() 가 그 자리에서 GenerateShaders() 를 돌리고,
+    // 셰이더는 이제 <NativeTempDir>/shaders/ 의 파일에서 읽힌다. 첫 실행 순서가
+    // GL surface 생성 → Dart 쪽 init(셰이더 복사 + NativeTempDir 전달) 이라
+    // 여기서 GetInstance() 를 부르면 파일이 아직 없어서 전부 실패한 인스턴스가
+    // 캐시로 남는다. 그러니 NativeTempDir 이 아직이면 손대지 않고, 생성은
+    // 렌더러가 처음 쓸 때(=모델 로드 후, 파일이 있는 시점)로 미룬다.
+    if (LAppSettings::NativeTempDir.empty()) {
+        Live2D::Cubism::Framework::Rendering::CubismShader_OpenGLES2::DeleteInstance();
+    } else {
+        Live2D::Cubism::Framework::Rendering::CubismShader_OpenGLES2::GetInstance()->ReleaseInvalidShaderProgram();
+    }
 
     LAppLive2DManager *live2DManager = LAppLive2DManager::GetInstance();
     for (Csm::csmUint32 i = 0; i < live2DManager->GetModelNum(); i++) {
@@ -177,6 +199,8 @@ LAppDelegate::LAppDelegate() : _cubismOption(),
     // Setup Cubism
     _cubismOption.LogFunction = LAppPal::PrintMessageLn;
     _cubismOption.LoggingLevel = LAppSettings::CubismLoggingLevel;
+    _cubismOption.LoadFileFunction = LoadCubismShaderFile;
+    _cubismOption.ReleaseBytesFunction = ReleaseCubismShaderFile;
     CubismFramework::CleanUp();
     CubismFramework::StartUp(&_cubismAllocator, &_cubismOption);
 }

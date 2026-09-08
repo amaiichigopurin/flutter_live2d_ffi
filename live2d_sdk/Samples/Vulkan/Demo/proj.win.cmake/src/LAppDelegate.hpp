@@ -7,7 +7,7 @@
 
 #pragma once
 
-#include "LAppAllocator.hpp"
+#include "LAppAllocator_Common.hpp"
 #include "VulkanManager.hpp"
 
 class LAppView;
@@ -98,6 +98,16 @@ public:
     LAppTextureManager* GetTextureManager() { return _textureManager; }
     VulkanManager* GetVulkanManager();
 
+    /**
+     * @brief ウィンドウの幅を取得する
+     */
+    int GetWindowWidth() { return _windowWidth; }
+
+    /**
+     * @brief ウィンドウの高さを取得する
+     */
+    int GetWindowHeight() { return _windowHeight; }
+
 private:
     /**
     * @brief   コンストラクタ
@@ -115,7 +125,7 @@ private:
     void InitializeCubism();
 
     GLFWwindow* window;
-    LAppAllocator _cubismAllocator; ///< Cubism SDK Allocator
+    LAppAllocator_Common _cubismAllocator; ///< Cubism SDK Allocator
     Csm::CubismFramework::Option _cubismOption; ///< Cubism SDK Option
     LAppView* _view; ///< View情報
     bool _captured; ///< クリックしているか

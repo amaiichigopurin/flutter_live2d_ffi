@@ -10,7 +10,7 @@
 #include <d3dcompiler.h>
 
 #include "CubismDirectXRenderer.hpp"
-#include "CubismSampleViewMatrix.hpp"
+#include "CubismSampleViewMatrix_Common.hpp"
 #include "LAppPal.hpp"
 
 namespace {
@@ -27,8 +27,19 @@ CubismDirectXView* CubismDirectXView::GetInstance()
     return  _instance;
 }
 
+void CubismDirectXView::ReleaseInstance()
+{
+    if (_instance != NULL)
+    {
+        delete _instance;
+    }
+
+    _instance = NULL;
+}
+
 CubismDirectXView::CubismDirectXView()
-    :_windowWidth(0),
+    :LAppView_Common(),
+    _windowWidth(0),
     _windowHeight(0),
     _renderSprite(nullptr),
     _renderTarget(SelectTarget_None),
@@ -39,38 +50,43 @@ CubismDirectXView::CubismDirectXView()
     _clearColor[2] = 1.0f;
     _clearColor[3] = 0.0f;
 
-    _mouseActionManager = MouseActionManager::GetInstance();
+    _mouseActionManager = MouseActionManager_Common::GetInstance();
 
-    // デバイス座標からスクリーン座標に変換するための行列
-    _deviceToScreen = new CubismMatrix44();
-
-    Initialize();
+    CubismDirectXRenderer::GetInstance()->GetClientSize(_windowWidth, _windowHeight);
+    Initialize(_windowWidth, _windowHeight);
 }
 
 CubismDirectXView::~CubismDirectXView()
 {
-    _renderBuffer.DestroyOffscreenSurface();
+    _renderBuffer.DestroyRenderTarget();
 
-    delete _renderSprite;
-    delete _deviceToScreen;
-
+    _shader->ReleaseShader();
     ReleaseSprite();
+
+    delete _shader;
 }
 
-void CubismDirectXView::Initialize()
+void CubismDirectXView::Initialize(int width, int height)
 {
     CubismDirectXRenderer::GetInstance()->GetClientSize(_windowWidth, _windowHeight);
+
+    LAppView_Common::Initialize(_windowWidth, _windowHeight);
 
     InitializeSprite();
 }
 
 void CubismDirectXView::Render(CubismUserModel* userModel)
 {
+    if (CubismDirectXRenderer::GetInstance()->IsLostStep())
+    {
+      return;
+    }
+
     // スプライト描画
     CubismDirectXRenderer::GetInstance()->GetClientSize(_windowWidth, _windowHeight);
 
     //AppViewの初期化
-    MouseActionManager::GetInstance()->ViewInitialize(_windowWidth, _windowHeight);
+    MouseActionManager_Common::GetInstance()->ViewInitialize(_windowWidth, _windowHeight);
 
     CubismUserModelExtend* model = static_cast<CubismUserModelExtend*>(userModel);
 
@@ -111,10 +127,6 @@ void CubismDirectXView::ReleaseSprite()
 {
     delete _renderSprite;
     _renderSprite = nullptr;
-
-    // スプライト用のシェーダ・頂点宣言も開放
-    delete _shader;
-    _shader = nullptr;
 }
 
 void CubismDirectXView::ResizeSprite()
@@ -130,34 +142,10 @@ void CubismDirectXView::ResizeSprite()
     }
 }
 
-float CubismDirectXView::TransformViewX(float deviceX) const
-{
-    CubismSampleViewMatrix* viewMatrix = MouseActionManager::GetInstance()->GetViewMatrix();
-    float screenX = _deviceToScreen->TransformX(deviceX); // 論理座標変換した座標を取得。
-    return viewMatrix->InvertTransformX(screenX); // 拡大、縮小、移動後の値。
-}
-
-float CubismDirectXView::TransformViewY(float deviceY) const
-{
-    CubismSampleViewMatrix* viewMatrix = MouseActionManager::GetInstance()->GetViewMatrix();
-    float screenY = _deviceToScreen->TransformY(deviceY); // 論理座標変換した座標を取得。
-    return viewMatrix->InvertTransformY(screenY); // 拡大、縮小、移動後の値。
-}
-
-float CubismDirectXView::TransformScreenX(float deviceX) const
-{
-    return _deviceToScreen->TransformX(deviceX);
-}
-
-float CubismDirectXView::TransformScreenY(float deviceY) const
-{
-    return _deviceToScreen->TransformY(deviceY);
-}
-
 void CubismDirectXView::PreModelDraw(CubismUserModelExtend& refModel)
 {
     // 別のレンダリングターゲットへ向けて描画する場合の使用するフレームバッファ
-    Csm::Rendering::CubismOffscreenSurface_D3D9* useTarget = nullptr;
+    Csm::Rendering::CubismRenderTarget_D3D9* useTarget = nullptr;
 
     if (_renderTarget != SelectTarget_None)
     {
@@ -173,7 +161,7 @@ void CubismDirectXView::PreModelDraw(CubismUserModelExtend& refModel)
             if (_windowWidth != 0 && _windowHeight != 0)
             {
                 // モデル描画キャンバス
-                useTarget->CreateOffscreenSurface(CubismDirectXRenderer::GetInstance()->_device,
+                useTarget->CreateRenderTarget(CubismDirectXRenderer::GetInstance()->_device,
                     static_cast<csmUint32>(_windowWidth), static_cast<csmUint32>(_windowHeight));
             }
         }
@@ -190,7 +178,7 @@ void CubismDirectXView::PostModelDraw(CubismUserModelExtend& refModel)
     {// 別のレンダリングターゲットへ向けて描画する場合
 
         // 別のレンダリングターゲットへ向けて描画する場合の使用するフレームバッファ
-        Csm::Rendering::CubismOffscreenSurface_D3D9* useTarget = NULL;
+        Csm::Rendering::CubismRenderTarget_D3D9* useTarget = NULL;
 
         // 使用するターゲット
         useTarget = (_renderTarget == SelectTarget_ViewFrameBuffer) ? &_renderBuffer : &refModel.GetRenderBuffer();
@@ -239,16 +227,21 @@ void CubismDirectXView::SetRenderTargetClearColor(float r, float g, float b)
     _clearColor[2] = b;
 }
 
-void CubismDirectXView::DestroyOffscreenSurface()
+void CubismDirectXView::DestroyRenderTarget()
 {
-    _renderBuffer.DestroyOffscreenSurface();
+    _renderBuffer.DestroyRenderTarget();
 }
 
 void CubismDirectXView::OnDeviceLost()
 {
+    // シェーダー開放
+    _shader->ReleaseShader();
+    delete _shader;
+    _shader = nullptr;
+
     // スプライト開放
     ReleaseSprite();
 
     // レンダリングターゲット開放
-    _renderBuffer.DestroyOffscreenSurface();
+    _renderBuffer.DestroyRenderTarget();
 }

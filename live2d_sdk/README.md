@@ -21,11 +21,11 @@ Please check the [license](LICENSE.md) before using this SDK.
 Please check the [notices](NOTICE.md) before using this SDK.
 
 
-## Compatibility with Cubism 5 new features and previous Cubism SDK versions
+## Compatibility with Cubism 5.3 new features and previous Cubism SDK versions
 
-This SDK is compatible with Cubism 5.  
-For SDK compatibility with new features in Cubism 5 Editor, please refer to [here](https://docs.live2d.com/en/cubism-sdk-manual/cubism-5-new-functions/).  
-For compatibility with previous versions of Cubism SDK, please refer to [here](https://docs.live2d.com/en/cubism-sdk-manual/compatibility-with-cubism-5/).
+This SDK is compatible with Cubism 5.3.  
+For SDK compatibility with new features in Cubism 5.3 Editor, please refer to [here](https://docs.live2d.com/en/cubism-sdk-manual/cubism-5-3-new-functions/).  
+For compatibility with previous versions of Cubism SDK, please refer to [here](https://docs.live2d.com/en/cubism-sdk-manual/compatibility-with-cubism-5-3/).
 
 
 ## Directory structure
@@ -109,37 +109,36 @@ Core : [CHANGELOG.md](Core/CHANGELOG.md)
 
 | Development Tool | Version |
 | --- | --- |
-| Android Studio | Ladybug 2024.2.1 Patch 3 |
-| DevEco Studio | 5.0.5.306 |
-| CMake | 3.31.2 |
-| Visual Studio 2015 | Update 3 |
-| Visual Studio 2017 | 15.9.68 |
-| Visual Studio 2019 | 16.11.42 |
-| Visual Studio 2022 | 17.12.3 |
-| Xcode | 16.2 |
+| Android Studio | Panda 2 2025.3.2 |
+| DevEco Studio | 6.0.1.251 |
+| CMake | 3.31.8 |
+| Visual Studio 2017 | 15.9.78 |
+| Visual Studio 2019 | 16.11.54 |
+| Visual Studio 2022 | 17.14.29 |
+| Xcode | 26.3 |
 
 ### Android
 
 | Android SDK tools | Version |
 | --- | --- |
-| Android NDK | 26.3.11579264 |
-| Android SDK | 35.0.0 |
-| CMake | 3.22.1 |
+| Android NDK | 29.0.14206865 |
+| Android SDK | 36.1.0 |
+| CMake | 4.1.2 |
 
 ### HarmonyOS
 
 | HarmonyOS SDK tools | Version |
 | --- | --- |
-| HarmonyOS SDK | 5.0.1.112 |
+| HarmonyOS SDK | 6.0.1.112 |
 
 ### Linux
 
 | System | Distribution version | Docker image | GCC |
 | --- | --- | --- | --- |
-| Red Hat | Amazon Linux 2 |  `amazonlinux:2` | 7.3.1 |
+| Red Hat | Amazon Linux 2 | `amazonlinux:2` | 7.3.1 |
 | Red Hat | AlmaLinux | `almalinux:latest` | 11.4.1 |
 | Debian | Ubuntu 22.04.4 | `ubuntu:22.04` | 11.4.0 |
-| Debian | Ubuntu 24.04.1 | `ubuntu:24.04` | 13.3.0 |
+| Debian | Ubuntu 24.04.3 | `ubuntu:24.04` | 13.3.0 |
 
 #### Mesa library
 
@@ -155,23 +154,26 @@ Core : [CHANGELOG.md](Core/CHANGELOG.md)
 
 | Platform | Version |
 | --- | --- |
-| iOS / iPadOS | 18.2 |
-| macOS | 15.2 |
+| iOS / iPadOS | 26.4 |
+| macOS | 26.4 |
 | Windows 10 | 23H2 |
-| Windows 11 | 23H2 |
+| Windows 11 | 25H2 |
 
 ### Android
 
-| Version | Device | Tegra |
-| --- | --- | --- |
-| 15 | Pixel 7a | |
-| 7.1.1 | Nexus 9 | ✔︎ |
+| Version | Device | Tegra | 16KB page sizes *1 |
+| --- | --- | --- | --- |
+| 16 | Pixel 9 | | ✔︎ |
+| 16 | Pixel 7a | |  |
+| 7.1.1 | Nexus 9 | ✔︎ | |
+
+*1 This environment has been enabled using developer options.
 
 ### HarmonyOS
 
 | Version | Device |
 | --- | --- |
-| NEXT.0.0.71 | HUAWEI Mate 60 Pro |
+| NEXT 5.1.0.150 | HUAWEI Mate 60 Pro |
 
 ### Linux
 
@@ -179,7 +181,7 @@ Core : [CHANGELOG.md](Core/CHANGELOG.md)
 | --- | --- | --- |
 | Red Hat | Amazon Linux | 2 |
 | Red Hat | AlmaLinux | 9 |
-| Debian | Ubuntu | 24.04.1 |
+| Debian | Ubuntu | 24.04.3 |
 
 ## Contributing
 

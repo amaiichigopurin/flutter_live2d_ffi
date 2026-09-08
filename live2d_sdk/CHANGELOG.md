@@ -5,6 +5,159 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 
+## [5-r.5] - 2026-04-02
+
+### Added
+
+* Add support for rendering portrait displays on iOS samples.
+* Add support for resizing windows on iPad in iOS samples.
+
+### Changed
+
+* Change Vulkan samples to use `CubismDeviceInfo_Vulkan` instead of singletons.
+* Migrated the OpenGL and Metal iOS samples to the scene‑based lifecycle.
+* Change to use Vulkan validation layers when the `CSM_DEBUG` preprocessor is defined.
+* Change motion calculation order updates to be performed by `CubismUpdateScheduler`.
+* Change to configure the parameter IDs and settings used for target tracking in `CubismLook`.
+* Change Vulkan sampler settings to align with other graphics APIs.
+
+### Fixed
+
+* Fix a validation error on Vulkan.
+* Fix memory leak when resizing window with Metal.
+* Fix a memory leak in `ViewInitialize()` where `_deviceToScreen` and `_viewMatrix` were not deleted before being re-allocated in OpenGL, D3D11 and D3D9.
+* Fix a memory leak in `InitializeSprite()` where sprites were not deleted before being re-allocated on window resize in OpenGL.
+* Fix a memory leak in `CreateShader()` where shader source bytes were not released after loading in D3D11 and D3D9.
+* Fix a memory leak where `CubismDirectXView` singleton was not released in D3D11 and D3D9 minimum demos.
+* Fix a memory leak in D3D9 minimum demo where `InitializeSprite()` was called twice during device recreation.
+* Fix rendering not updating correctly after window resize when `USE_RENDER_TARGET` or `USE_MODEL_RENDER_TARGET` is enabled in OpenGL samples.
+* Fix collision detection misalignment in split-screen mode on Android.
+* Fix app state reset when entering split-screen mode on Android.
+* Remove unnecessary matrix transpose in D3D11 sprites.
+* Fix rendering process to pause in the background on Metal.
+* Fix shader regeneration to be triggered when OnSurfaceCreate is called on Android OpenGL.
+* Fix an issue where the application might not terminate correctly after resizing the window in Vulkan on Windows.
+
+
+## [5-r.5-beta.3.1] - 2026-02-19
+
+### Fixed
+
+* Fix a bug where rendering results were not as expected when using Blend mode on semi-transparent objects.
+  * See `CHANGELOG.md` in Framework.
+
+
+## [5-r.5-beta.3] - 2026-01-29
+
+### Added
+
+* Add support for rendering portrait and landscape displays on Android.
+* Add support for Blend mode and Offscreen drawing in Vulkan.
+* Add Arm64 for iPhone Simulator from architecture support.
+
+### Changed
+
+* Change `LAppTextureManager_Common::Premultiply()` to static.
+* Change all member functions of `LAppAllocator_Common` to public.
+
+### Fixed
+
+* Fix background image distortion when window size is changed in the OpenGL, D3D9, D3D11 and Metal.
+* Fix the app crash caused by a device lost error when pressing Ctrl+Alt+Delete in D3D9.
+* Fix an issue that caused performance degradation on Metal.
+* Fix reuse of offscreen rendering buffer to avoid redundant allocations.
+
+
+## [5-r.5-beta.2] - 2025-10-30
+
+### Added
+
+* Add support for Blend modes and Offscreen rendering.
+  * In `5-r.5-beta.2`, an OpenGL renderer for Linux and HarmonyOS has been added, alongside the D3D9, D3D11 and Metal renderers.
+
+### Changed
+
+* Rename CubismOffscreenSurface_D3D9 class in Framework to CubismRenderTarget_D3D9 from Framework.
+* Rename CubismOffscreenSurface_D3D11 class in Framework to CubismRenderTarget_D3D11 from Framework.
+* Rename CubismOffscreenSurface_Metal class in Framework to CubismRenderTarget_Metal from Framework.
+* Change to the implementation now enables support for multiple devices instead of a single one.
+  * In Metal, the device is now managed on the sample side.
+
+### Fixed
+
+* Fix OpenGL renderer now supports Retina displays on macOS.
+* Fix warnings occurs during build on OpenGL-Android.
+* Fix rendering corruption when the `USE_MODEL_RENDER_TARGET` macro is enabled in the OpenGL sample on macOS.
+* Fix an issue where LAppMinimumView::_spriteShader on OpenGL-Android was not initialized.
+* Fix OpenGL background rendering issue on iOS when returning to the app from the home screen.
+* Fix model distortion when resizing the window while using `USE_MODEL_RENDER_TARGET` with Metal.
+
+### Removed
+
+* Remove Visual Studio 2015 samples.
+
+
+## [5-r.5-beta.1] - 2025-08-26
+
+### Added
+
+* Add `Ren` model.
+* Add support for Blend mode and Offscreen drawing.
+  * In `5-r.5-beta.1`, the OpenGL renderer works only on Windows, macOS, iOS, and Android. The SDK does not function in other environments. Please check `NOTICE.md`
+  
+### Changed
+
+* Rename CubismOffscreenSurface_OpenGLES2 class in Framework to CubismRenderTarget_OpenGLES2 from Framework.
+* Change the compile and target SDK version of Android OS to 16.0 (API 36).
+  * Upgrade the version of Android Gradle Plugin from 8.6.1 to 8.9.1.
+  * Upgrade the version of Gradle from 8.7 to 8.11.1.
+
+### Fixed
+
+* Fix unintended object recreating when resizing the window in the OpenGL sample program. by [@KhangPham9](https://github.com/Live2D/CubismNativeSamples/pull/50)
+
+
+## [5-r.4.1] - 2025-07-17
+
+### Changed
+
+* Implement support for Android 16KB page size.
+
+### Fixed
+
+* Fix app crashing when shader files could not be loaded.
+
+
+## [5-r.4] - 2025-05-29
+
+### Added
+
+* Add a feature to fix the frame rate to a specified value in Windows OpenGL.
+* Add a flag to enable the function that verifies the consistency when loading `motion3.json`.
+
+### Changed
+
+* Move some overlapping functions to `Common`.
+* Change the default version of the JDK used for compilation to be fixed at 17.
+* Change the blend mode when using the USERENDERTARGET or USEMODELRENDER_TARGET macro, and apply Premultiplied Alpha to the color settings of rendering targets.
+Also adjust the return value of the GetSproteAlpha function.
+* Change to separate shader code from the framework layer.
+* Change `LAppPal::LoadFileAsBytes()` behaviour on macOS.
+  * Convert to an absolute path, if a relative path is specified.
+
+### Fixed
+
+* Fix the errors that occur when building in a Unicode environment with D3D9 and D3D11.
+* Fix an issue where the priority was not reset if the motion was not read correctly.
+
+
+## [5-r.3] - 2025-02-18
+
+### Fixed
+
+* Fix an issue in the GitHub repository where some files in the `thirdParty` directory were missing and excluded from tracking.
+
+
 ## [5-r.2] - 2024-12-19
 
 ### Added
@@ -461,6 +614,14 @@ See [Core Changelog] for details.
 * What was `Package.json` is currently being changed to`cubism-info.yml`.
 
 
+[5-r.5]: https://github.com/Live2D/CubismNativeSamples/compare/5-r.5-beta.3.1...5-r.5
+[5-r.5-beta.3.1]: https://github.com/Live2D/CubismNativeSamples/compare/5-r.5-beta.3...5-r.5-beta.3.1
+[5-r.5-beta.3]: https://github.com/Live2D/CubismNativeSamples/compare/5-r.5-beta.2...5-r.5-beta.3
+[5-r.5-beta.2]: https://github.com/Live2D/CubismNativeSamples/compare/5-r.5-beta.1...5-r.5-beta.2
+[5-r.5-beta.1]: https://github.com/Live2D/CubismNativeSamples/compare/5-r.4.1...5-r.5-beta.1
+[5-r.4.1]: https://github.com/Live2D/CubismNativeSamples/compare/5-r.4...5-r.4.1
+[5-r.4]: https://github.com/Live2D/CubismNativeSamples/compare/5-r.3...5-r.4
+[5-r.3]: https://github.com/Live2D/CubismNativeSamples/compare/5-r.2...5-r.3
 [5-r.2]: https://github.com/Live2D/CubismNativeSamples/compare/5-r.1...5-r.2
 [5-r.1]: https://github.com/Live2D/CubismNativeSamples/compare/5-r.1-beta.4...5-r.1
 [5-r.1-beta.4]: https://github.com/Live2D/CubismNativeSamples/compare/5-r.1-beta.3...5-r.1-beta.4

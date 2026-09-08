@@ -6,20 +6,21 @@
  */
 
 #pragma once
-#include <Rendering/Vulkan/CubismOffscreenSurface_Vulkan.hpp>
+#include <Rendering/Vulkan/CubismRenderTarget_Vulkan.hpp>
 #include <Rendering/Vulkan/CubismRenderer_Vulkan.hpp>
 #include <Math/CubismMatrix44.hpp>
 #include <Math/CubismViewMatrix.hpp>
 #include "CubismFramework.hpp"
+#include "LAppView_Common.hpp"
 
-class TouchManager;
+class TouchManager_Common;
 class LAppSprite;
 class LAppModel;
 
 /**
 * @brief 描画クラス
 */
-class LAppView
+class LAppView : public LAppView_Common
 {
 public:
 
@@ -45,8 +46,10 @@ public:
 
     /**
     * @brief 初期化する。
+    * @param[in]  width    -> ウィンドウ幅
+    * @param[in]  height   -> ウィンドウ高さ
     */
-    void Initialize();
+    virtual void Initialize(int width, int height) override;
 
     /**
     * @brief レイアウトを変更する。
@@ -105,9 +108,15 @@ public:
      * @param[in]       extent                  フレームバッファのサイズ
      * @param[in]       vertShaderModule        頂点シェーダのモジュール
      * @param[in]       fragShaderModule        フラグメントシェーダのモジュール
+     * @param[in]       swapchainFormat         スワップチェインフォーマット
+     * @param[in]       colorBlendAttachment    カラーブレンディングアタッチメント
+     * @param[out]      _pipelineLayout         パイプラインレイアウト
+     * @param[out]      _pipeline               パイプライン
      */
     void CreateSpriteGraphicsPipeline(VkDevice device, VkExtent2D extent, VkShaderModule vertShaderModule,
-        VkShaderModule fragShaderModule, VkFormat swapchainFormat);
+        VkShaderModule fragShaderModule, VkFormat swapchainFormat,
+        const VkPipelineColorBlendAttachmentState& colorBlendAttachment,
+        VkPipelineLayout& _pipelineLayout, VkPipeline& pipeline);
 
     /**
     * @brief 画像の初期化を行う。
@@ -137,34 +146,6 @@ public:
     * @param[in]       pointY            スクリーンY座標
     */
     void OnTouchesEnded(float pointX, float pointY) const;
-
-    /**
-    * @brief X座標をView座標に変換する。
-    *
-    * @param[in]       deviceX            デバイスX座標
-    */
-    float TransformViewX(float deviceX) const;
-
-    /**
-    * @brief Y座標をView座標に変換する。
-    *
-    * @param[in]       deviceY            デバイスY座標
-    */
-    float TransformViewY(float deviceY) const;
-
-    /**
-    * @brief X座標をScreen座標に変換する。
-    *
-    * @param[in]       deviceX            デバイスX座標
-    */
-    float TransformScreenX(float deviceX) const;
-
-    /**
-    * @brief Y座標をScreen座標に変換する。
-    *
-    * @param[in]       deviceY            デバイスY座標
-    */
-    float TransformScreenY(float deviceY) const;
 
     /**
      * @brief   モデル1体を描画した直後にコールされる
@@ -218,24 +199,34 @@ public:
     /**
      * @brief オフスクリーンの破棄
      */
-    void DestroyOffscreenSurface();
+    void DestroyRenderTarget();
 
 private:
-    TouchManager* _touchManager;                 ///< タッチマネージャー
-    Csm::CubismMatrix44* _deviceToScreen;    ///< デバイスからスクリーンへの行列
-    Csm::CubismViewMatrix* _viewMatrix;      ///< viewMatrix
+    TouchManager_Common* _touchManager;                 ///< タッチマネージャー
     LAppSprite* _back;                       ///< 背景画像
     LAppSprite* _gear;                       ///< ギア画像
     LAppSprite* _power;                      ///< 電源画像
 
     // レンダリング先を別ターゲットにする方式の場合に使用
     LAppSprite* _renderSprite;                                  ///< モードによっては_renderBufferのテクスチャを描画
-    Csm::Rendering::CubismOffscreenSurface_Vulkan _renderBuffer;   ///< モードによってはCubismモデル結果をこっちにレンダリング
+    Csm::Rendering::CubismRenderTarget_Vulkan _renderBuffer;   ///< モードによってはCubismモデル結果をこっちにレンダリング
     SelectTarget _renderTarget;     ///< レンダリング先の選択肢
     float _clearColor[4];           ///< レンダリングターゲットのクリアカラー
     VkShaderModule _vertShaderModule;                          ///< 頂点シェーダーモジュール
     VkShaderModule _fragShaderModule;                          ///< フラグメントシェーダーモジュール
     VkDescriptorSetLayout _descriptorSetLayout;                ///< ディスクリプタセットのレイアウト, UBOが1つとテクスチャが1つずつ
-    VkPipelineLayout _pipelineLayout;                          ///< スプライト描画に使うパイプラインのレイアウト
-    VkPipeline _pipeline;                                      ///< スプライト描画に使うパイプライン
+    VkPipelineLayout _spritePipelineLayout;                          ///< スプライト描画に使うパイプラインのレイアウト
+    VkPipeline _spritePipeline;                                      ///< スプライト描画に使うパイプライン
+    VkPipelineLayout _modelSpritePipelineLayout;                     ///< モデルスプライト描画に使うパイプラインのレイアウト
+    VkPipeline _modelSpritePipeline;                                 ///< モデルスプライト描画に使うパイプライン
+
+
+    VkPipelineColorBlendAttachmentState CreateSpriteColorBlendAttachment();
+    VkPipelineColorBlendAttachmentState CreateModelSpriteColorBlendAttachment();
+    //
+    // スプライト用のブレンド設定
+    VkPipelineColorBlendAttachmentState spriteColorBlendAttachment;
+    // モデルスプライト用のブレンド設定
+    VkPipelineColorBlendAttachmentState modelSpriteColorBlendAttachment;
+
 };

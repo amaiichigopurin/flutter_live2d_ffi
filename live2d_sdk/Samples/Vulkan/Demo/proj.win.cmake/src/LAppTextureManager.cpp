@@ -17,6 +17,7 @@
 using namespace Live2D::Cubism::Framework;
 
 LAppTextureManager::LAppTextureManager()
+    : LAppTextureManager_Common()
 {
     _sequenceId = 0;
 }
@@ -166,7 +167,7 @@ LAppTextureManager::TextureInfo* LAppTextureManager::CreateTextureFromPngFile(
         for (int i = 0; i < width * height; i++)
         {
             unsigned char* p = png + i * 4;
-            fourBytes[i] = Premultiply(p[0], p[1], p[2], p[3]);
+            fourBytes[i] = LAppTextureManager_Common::Premultiply(p[0], p[1], p[2], p[3]);
         }
 #endif
     }
@@ -199,7 +200,7 @@ LAppTextureManager::TextureInfo* LAppTextureManager::CreateTextureFromPngFile(
     LAppDelegate::GetInstance()->GetVulkanManager()->SubmitCommand(commandBuffer);
     GenerateMipmaps(textureImage, width, height, _mipLevels);
     textureImage.CreateView(device, format, VK_IMAGE_ASPECT_COLOR_BIT, _mipLevels);
-    textureImage.CreateSampler(device, anisotropy, _mipLevels);
+    textureImage.CreateSampler(device, VK_SAMPLER_ADDRESS_MODE_REPEAT, VK_FILTER_LINEAR, VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_LINEAR, anisotropy, _mipLevels);
     _textures.PushBack(textureImage);
 
     LAppTextureManager::TextureInfo* textureInfo = new LAppTextureManager::TextureInfo();
@@ -293,20 +294,7 @@ void LAppTextureManager::ReleaseTexture(std::string fileName)
 
 }
 
-LAppTextureManager::TextureInfo* LAppTextureManager::GetTextureInfoById(uint32_t textureId) const
-{
-    for (Csm::csmUint32 i = 0; i < _texturesInfo.GetSize(); i++)
-    {
-        if (_texturesInfo[i]->id == textureId)
-        {
-            return _texturesInfo[i];
-        }
-    }
-
-    return NULL;
-}
-
-bool LAppTextureManager::GetTexture(Csm::csmUint64 textureId, CubismImageVulkan& retTexture) const
+bool LAppTextureManager::GetTexture(Csm::csmUint32 textureId, CubismImageVulkan& retTexture) const
 {
     for (Csm::csmUint32 i = 0; i < _texturesInfo.GetSize(); i++)
     {

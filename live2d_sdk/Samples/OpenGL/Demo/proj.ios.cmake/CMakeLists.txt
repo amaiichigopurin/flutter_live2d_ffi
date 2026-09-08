@@ -9,6 +9,7 @@ set(FRAMEWORK_PATH ${SDK_ROOT_PATH}/Framework)
 set(THIRD_PARTY_PATH ${SDK_ROOT_PATH}/Samples/OpenGL/thirdParty)
 set(STB_PATH ${THIRD_PARTY_PATH}/stb)
 set(RES_PATH ${SDK_ROOT_PATH}/Samples/Resources)
+set(FRAMEWORK_SHADER_PATH ${FRAMEWORK_PATH}/src/Rendering/OpenGL/Shaders/StandardES)
 
 # Set project.
 project(${APP_NAME})
@@ -32,8 +33,10 @@ set(CMAKE_XCODE_ATTRIBUTE_ENABLE_BITCODE "NO")
 # Detect platform.
 if(PLATFORM STREQUAL "OS64")
   set(PLATFORM_NAME iphoneos)
+elseif(PLATFORM STREQUAL "SIMULATORARM64")
+  set(PLATFORM_NAME iphonesimulator-arm64)
 elseif(PLATFORM STREQUAL "SIMULATOR64")
-  set(PLATFORM_NAME iphonesimulator)
+  set(PLATFORM_NAME iphonesimulator-x86_64)
 else()
   message(FATAL_ERROR "Invalid PLATFORM ${PLATFORM_NAME}.")
 endif()
@@ -96,21 +99,32 @@ add_custom_command(
   COMMAND
     ${CMAKE_COMMAND} -E
       copy_directory ${RES_PATH} $<TARGET_FILE_DIR:${APP_NAME}>/Res
+  COMMAND
+    ${CMAKE_COMMAND} -E
+      copy_directory ${FRAMEWORK_SHADER_PATH} $<TARGET_FILE_DIR:${APP_NAME}>/FrameworkShaders
 )
 
 # Add information aboud XCode project.
-set_xcode_property(${APP_NAME}
-  INFOPLIST_FILE
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/Info.plist"
-  "All"
-)
+if(CSM_MINIMUM_DEMO)
+  set_xcode_property(${APP_NAME}
+    INFOPLIST_FILE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/minimum/MinInfo.plist"
+    "All"
+  )
+else()
+  set_xcode_property(${APP_NAME}
+    INFOPLIST_FILE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Info.plist"
+    "All"
+  )
+endif()
 set_xcode_property(${APP_NAME} DEVELOPMENT_TEAM "" "All")
 set_xcode_property(${APP_NAME} CODE_SIGN_IDENTITY "iPhone Developer" "All")
 set_xcode_property(${APP_NAME}
-  PRODUCT_BUNDLE_IDENTIFIER "com.glitch9.flutter_live2d_ffi-5-r.2" "All"
+  PRODUCT_BUNDLE_IDENTIFIER "com.live2d.demo-5-r.2" "All"
 )
 set_xcode_property(${APP_NAME} TARGETED_DEVICE_FAMILY "1,2" "All")
-if(PLATFORM STREQUAL "OS64")
+if(PLATFORM STREQUAL "OS64" OR PLATFORM STREQUAL "SIMULATORARM64")
   set_xcode_property(${APP_NAME} ARCHS "arm64" "All")
 elseif(PLATFORM STREQUAL "SIMULATOR64")
   set_xcode_property(${APP_NAME} ARCHS "x86_64" "All")

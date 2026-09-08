@@ -43,7 +43,8 @@ namespace {
 }
 
 LAppModel::LAppModel()
-        : CubismUserModel(), _modelSetting(NULL), _userTimeSeconds(0.0f) {
+        : CubismUserModel(), _modelSetting(NULL), _userTimeSeconds(0.0f),
+          _dragX(0.0f), _dragY(0.0f), _lipSync(true) {
 
     _debugMode = true;
 
@@ -57,7 +58,7 @@ LAppModel::LAppModel()
 }
 
 LAppModel::~LAppModel() {
-    _renderBuffer.DestroyOffscreenSurface();
+    _renderBuffer.DestroyRenderTarget();
 
     ReleaseMotions();
     ReleaseExpressions();
@@ -98,7 +99,7 @@ void LAppModel::LoadAssets(const csmChar *dir, const csmChar *fileName) {
         return;
     }
 
-    CreateRenderer();
+    CreateRenderer(LAppDelegate::GetInstance()->GetWindowWidth(), LAppDelegate::GetInstance()->GetWindowHeight());
 
     SetupTextures();
 }
@@ -582,7 +583,7 @@ void LAppModel::ReloadRenderer() {
 
     DeleteRenderer();
 
-    CreateRenderer();
+    CreateRenderer(LAppDelegate::GetInstance()->GetWindowWidth(), LAppDelegate::GetInstance()->GetWindowHeight());
 
     SetupTextures();
 }
@@ -625,6 +626,6 @@ void LAppModel::MotionEventFired(const csmString &eventValue) {
     CubismLogInfo("%s is fired on LAppModel!!", eventValue.GetRawString());
 }
 
-Csm::Rendering::CubismOffscreenSurface_OpenGLES2 &LAppModel::GetRenderBuffer() {
+Csm::Rendering::CubismRenderTarget_OpenGLES2 &LAppModel::GetRenderBuffer() {
     return _renderBuffer;
 }

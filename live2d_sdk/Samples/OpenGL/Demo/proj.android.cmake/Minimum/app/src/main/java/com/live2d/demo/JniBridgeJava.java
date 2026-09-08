@@ -5,7 +5,7 @@
  * that can be found at https://www.live2d.com/eula/live2d-open-software-license-agreement_en.html.
  */
 
-package com.glitch9.flutter_live2d_ffi;
+package com.live2d.demo;
 
 import android.app.Activity;
 import android.content.Context;

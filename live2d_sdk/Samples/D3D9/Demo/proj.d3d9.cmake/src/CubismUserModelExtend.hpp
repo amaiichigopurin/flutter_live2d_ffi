@@ -10,13 +10,13 @@
 #include <functional>
 
 #include <CubismFramework.hpp>
-#include <Model/CubismUserModel.hpp>
 #include <CubismModelSettingJson.hpp>
 
 #include "LAppDefine.hpp"
 #include "CubismTextureManager.hpp"
 #include "Rendering/D3D9/CubismRenderer_D3D9.hpp"
-#include "Rendering/D3D9/CubismOffscreenSurface_D3D9.hpp"
+#include "Rendering/D3D9/CubismRenderTarget_D3D9.hpp"
+#include "LAppModel_Common.hpp"
 
 /**
  * @brief CubismUserModelを継承するサンプルクラス
@@ -25,8 +25,7 @@
  * このクラスを拡張し、独自の処理を実装する。
  *
  */
-class CubismUserModelExtend :
-    public Csm::CubismUserModel
+class CubismUserModelExtend : public LAppModel_Common
 {
 public:
     CubismUserModelExtend(const std::string modelDirectoryName, const std::string _currentModelDirectory); ///< コンストラクタ
@@ -38,9 +37,10 @@ public:
     * model3.jsonの記述に従ってモデル生成、モーション、物理演算などのコンポーネント生成を行う
     *
     * @param[in]   setting     ICubismModelSettingのインスタンス
-    *
+    * @param[in]   width       ウインドウの幅
+    * @param[in]   height      ウインドウの高さ
     */
-    void SetupModel();
+    void SetupModel(Csm::csmUint32 width, Csm::csmUint32 height);
 
     /**
     * @brief モデルの更新
@@ -52,8 +52,10 @@ public:
     /**
     * @brief レンダラを再構築する
     *
+    * @param[in]   width       ウインドウの幅
+    * @param[in]   height      ウインドウの高さ
     */
-    void ReloadRenderer();
+    void ReloadRenderer(Csm::csmUint32 width, Csm::csmUint32 height);
 
     /**
     * @brief   デバイスロスト時に呼ばれる
@@ -63,7 +65,7 @@ public:
     /**
     * @brief   別ターゲットに描画する際に使用するバッファの取得
     */
-    Csm::Rendering::CubismOffscreenSurface_D3D9& GetRenderBuffer();
+    Csm::Rendering::CubismRenderTarget_D3D9& GetRenderBuffer();
 
 private:
     /**
@@ -150,8 +152,9 @@ private:
     const Csm::CubismId* _idParamBodyAngleX; ///< パラメータID: ParamBodyAngleX
     const Csm::CubismId* _idParamEyeBallX; ///< パラメータID: ParamEyeBallX
     const Csm::CubismId* _idParamEyeBallY; ///< パラメータID: ParamEyeBallXY
+    Csm::csmBool _motionUpdated; ///< モーション更新フラグ
 
     Csm::csmVector<Csm::csmUint64> _bindTextureId; ///< テクスチャID
 
-    Csm::Rendering::CubismOffscreenSurface_D3D9   _renderBuffer;  ///< フレームバッファ以外の描画先
+    Csm::Rendering::CubismRenderTarget_D3D9   _renderBuffer;  ///< フレームバッファ以外の描画先
 };
