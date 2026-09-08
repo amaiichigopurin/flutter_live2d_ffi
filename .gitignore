@@ -41,3 +41,6 @@ demangled_crashlog.txt
 
 # Gradle caches inside vendored SDK samples
 **/.gradle/
+
+# 지울 예정인 옛 SDK 사본
+/_지울것/
